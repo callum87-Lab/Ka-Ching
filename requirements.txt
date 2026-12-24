@@ -1,0 +1,3 @@
+# Nothing to install from here: the app's packages are listed in the
+# requirements/ folder. This file gives Dependabot something to read in the
+# top folder (see .github/dependabot.yml).
