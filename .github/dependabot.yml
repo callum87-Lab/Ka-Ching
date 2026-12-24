@@ -4,7 +4,7 @@
 version: 2
 updates:
   - package-ecosystem: pip
-    directory: "/requirements"
+    directories: ["/", "/requirements"]
     schedule:
       interval: weekly
     groups:
