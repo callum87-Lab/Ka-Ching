@@ -1276,7 +1276,7 @@ def parse_generic_order(text: str):
     if price_matches:
         start = _generic_find_start(text, price_matches[0].start())
         cursor = start
-        for i, m in enumerate(price_matches):
+        for m in price_matches:
             context_before = text[max(0, m.start() - 40):m.start()].lower()
             if any(kw in context_before for kw in _GENERIC_EXCLUDE_KEYWORDS):
                 cursor = m.end()

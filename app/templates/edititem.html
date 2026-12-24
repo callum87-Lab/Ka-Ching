@@ -20,6 +20,7 @@
   .submit-btn { padding: 10px 22px; border-radius: 999px; background: var(--neon-blue); color: var(--on-accent); border: none; font-weight: 700; font-size: 14px; cursor: pointer; }
   .warn-hint { font-size: 13.5px; color: var(--text-muted); margin-bottom: 14px; line-height: 1.5; max-width: none; }
 
+  .delay-btn.danger { color: var(--neon-pink); border-color: color-mix(in srgb, var(--neon-pink) 30%, transparent); }
   .delay-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .delay-btn { padding: 8px 14px; white-space: nowrap; border-radius: 999px; background: var(--surface-raised); border: 1px solid var(--border); color: var(--text-muted); font-size: 14px; font-weight: 600; cursor: pointer; }
   .history-row { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 13.5px; flex-wrap: wrap; }
@@ -111,6 +112,36 @@
     </div>
     {% endif %}
 
+    {% if item %}
+    <div class="card">
+      <div class="card-title" style="margin-bottom:6px;">{{ 'Cancelled' if item.status == 'cancelled' else 'Cancel or remove' }}</div>
+      {% if item.status == 'cancelled' %}
+      <p class="warn-hint">This order is marked cancelled, so it isn't counted anywhere.</p>
+      <div class="delay-row">
+        <form method="post" action="/items/{{ item.id }}/mark">
+          <input type="hidden" name="action" value="undo">
+          <input type="hidden" name="next" value="/items/{{ item.id }}/edit">
+          <button type="submit" class="delay-btn">Undo cancel</button>
+        </form>
+      </div>
+      {% else %}
+      <p class="warn-hint"><b style="color:var(--text);">Cancel</b> if the order was really cancelled; you can undo it. <b style="color:var(--text);">Remove</b> deletes it for good, for duplicates or mistakes.</p>
+      <div class="delay-row">
+        <form method="post" action="/items/{{ item.id }}/mark">
+          <input type="hidden" name="action" value="cancel">
+          <input type="hidden" name="next" value="/items/{{ item.id }}/edit">
+          <button type="submit" class="delay-btn">Cancel order</button>
+        </form>
+        <form method="post" action="/items/{{ item.id }}/mark">
+          <input type="hidden" name="action" value="remove">
+          <input type="hidden" name="next" value="/orders">
+          <button type="submit" class="delay-btn danger">Remove</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
     {% if edit_history %}
     <div class="card">
       <div class="card-title" style="margin-bottom:10px;"><span class="card-icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3"/><path d="M3.05 11a9 9 0 1 1 .5 4"/><path d="M3 15v-4h4"/></svg></span>Edit history</div>
@@ -131,8 +162,4 @@
 {% endblock %}
 
 {% block extra_script %}
-document.getElementById('already-paid-toggle').addEventListener('click', function () {
-  this.classList.toggle('on');
-  document.getElementById('already-paid-checkbox').checked = this.classList.contains('on');
-});
 {% endblock %}

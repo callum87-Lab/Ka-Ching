@@ -32,7 +32,7 @@ latest release straight from GitHub, so there's nothing to download first:
 ```yaml
 services:
   kaching:
-    build: https://github.com/callum87-Lab/Ka-Ching.git#v3.4.0
+    build: https://github.com/callum87-Lab/Ka-Ching.git#v3.4.1
     container_name: kaching
     restart: unless-stopped
     ports:
@@ -50,8 +50,12 @@ Then open `http://<your-server>:8091`. A short setup guide walks you through
 the rest, and every step can be skipped. To update to a later release,
 change the version at the end of the `build:` line and redeploy. A
 ready-made image (no build step, and templates for Portainer and Unraid) is
-coming with v3.4.1. More options are under [Running it](#running-it) and
+planned for a later release. More options are under [Running it](#running-it) and
 [Configuration](#configuration).
+
+> **New in v3.4.1:** import a spreadsheet, a Year in review page, Undo after
+> removing items, and Ctrl+K to jump to any page or item. See
+> [CHANGELOG.md](CHANGELOG.md).
 
 > **New in v3.4 — fits what you collect.** Tell it what you collect
 > (comics, cards, figures, vinyl, films, games or a mix) and the pages and
@@ -258,9 +262,10 @@ holds **Cancel** and **Remove**:
 - **Cancel** means "this was a real order and it's been cancelled" — it's
   reversible (Undo in Recently cancelled), and matches what re-importing
   would show once the shop itself marks it cancelled.
-- **Remove** is a permanent delete, for bad data rather than a real-world
-  event — a duplicate line that shouldn't exist, or a parsing artifact —
-  and asks for confirmation since there's no undo.
+- **Remove** deletes the item, for bad data rather than a real-world
+  event — a duplicate line that shouldn't exist, or a parsing artifact.
+  An **Undo** message shows at the bottom of the screen straight afterwards,
+  until you open another page.
 
 A small checkbox on every row enables **bulk select**: a bar floats at the
 bottom of the screen with Mark paid, **Delay** (+30/+60/+90 days), Cancel
@@ -324,6 +329,15 @@ item** (+30/+60/+90 days in one tap, logged like any other edit). Tracking
 numbers are links: clicking one copies it and opens PostTrack.com's
 tracking page.
 
+**Import a spreadsheet** reads a CSV file you already keep. It needs a name
+and a price column, and also reads release date, shop, category, series / set,
+order number and paid. You see every row on the review screen before anything
+is saved, and rows you already have are skipped. There's a template to
+download, and Ka-Ching!'s own CSV export reads straight back in.
+
+**Adding by hand** shows what the order would do to that month's total and
+budget before you save it.
+
 ### Insights
 
 Four pages:
@@ -362,6 +376,11 @@ category to include or leave it out. Price creep starts with the
 categories that have **Numbered issues** switched on; Top titles with every
 category except *Something else*.
 
+**Year in review** sums up any year you've tracked: the total and how it
+compares with the year before (up to the same date, if the year isn't over),
+each month, your biggest month, priciest item, favourite shop, and top series
+or sets. The Dashboard links to it in December and January.
+
 ### Alerts
 
 - **Current** — anything **awaiting charge** (released but still unpaid and
@@ -379,8 +398,8 @@ category except *Something else*.
 
 - **General** — currency, budget (and cycle, rollover, and what the sidebar
   budget box shows), default landing page, **category limits**,
-  **categories** and **shops** (rename or merge a shop across every item in
-  one go; shipping estimates carry over).
+  **categories** (rename, merge or recolour) and **shops** (rename or merge a
+  shop across every item in one go; shipping estimates carry over).
 - **Data backup** — download / restore a backup, automatic daily backups
   (last 7 kept), the **before-restore copies** a restore saves first (newest
   3 kept, each downloadable), full spend-history CSV, notification settings
@@ -397,13 +416,13 @@ category except *Something else*.
 
 Every item has a category. A starter list is created automatically
 (Comics, Manga, Omnibus / collected editions, Pokémon cards, Pokémon sealed
-products, Magic: The Gathering, Funko Pop, DVD / Blu-ray, Books, Vinyl,
-Coins, Other), and you can add your own anywhere a category is picked —
+products, Magic: The Gathering, Funko Pop, DVD / Blu-ray, Books, LEGO,
+Vinyl, Coins, Other), and you can add your own anywhere a category is picked —
 just type a new name. Each gets its own colour automatically.
 
-Every category has a **type**: Comics, Manga and books, Trading cards,
-Figures and toys, Vinyl and music, Films and TV, Video games or Something
-else. The type sets the words used for it — a run of comics is a
+Every category has a **type**: Comics, Manga, Books, Trading cards, Figures
+and toys, LEGO and bricks, Vinyl and music, Films and TV, Video games or
+Something else. The type sets the words used for it — a run of comics is a
 *Series*, of cards a *Set*, of figures a *Line* — in the Series / Set box
 and on Top titles. New categories get a type guessed from their name;
 change it in Settings → Categories. There you can also switch on
@@ -530,6 +549,14 @@ every step can be skipped.
 
 Data lives in `./data/kaching.db` (SQLite) — back it up like you would any
 other stack config.
+
+### Upgrading from v3.4.0
+
+`git pull` and `docker compose up -d --build`, as always — your data and
+settings carry straight over. One thing happens on its own: categories that
+look like books move from the old *Manga and books* type to the new
+**Books** type, and ones that look like LEGO move from *Figures and toys* to
+**LEGO and bricks**. You can change either in Settings → Categories.
 
 ### Upgrading from v3.3
 

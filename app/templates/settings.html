@@ -4,8 +4,6 @@
 {% block extra_style %}
   .field-label { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: var(--text-muted); font-weight: 600; margin-bottom: 14px; }
   .field-input { background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px 12px; color: var(--text); font-size: 14px; font-family: inherit; width: 100%; max-width: 100%; box-sizing: border-box; }
-  .field-input[type="file"]::file-selector-button { margin-right: 12px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--neon-blue); font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer; }
-  .field-input[type="file"]::file-selector-button:hover { background: color-mix(in srgb, var(--neon-blue) 10%, transparent); }
   .field-input:focus { outline: none; border-color: var(--neon-blue); }
   .settings-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
   .notif-toggle-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); cursor: pointer; }
@@ -20,6 +18,16 @@
   .btn-secondary.danger { color: var(--neon-pink); border-color: color-mix(in srgb, var(--neon-pink) 30%, transparent); }
   .cat-list { border-top: 1px solid var(--border); }
   .kind-select { padding: 6px 28px 6px 10px; font-size: 13px; width: 100%; }
+  .cat-color-form { display: flex; }
+  .cat-color { width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%; background: none; cursor: pointer; overflow: hidden; }
+  .cat-color::-webkit-color-swatch-wrapper { padding: 0; }
+  .cat-color::-webkit-color-swatch { border: none; border-radius: 50%; }
+  .cat-color::-moz-color-swatch { border: none; border-radius: 50%; }
+  .cat-color:focus-visible { outline: 2px solid var(--neon-blue); outline-offset: 2px; }
+  .cat-name-form { min-width: 0; }
+  .cat-row .cat-name-input { width: 100%; font: inherit; color: var(--text); background: transparent; border: 1px solid transparent; box-shadow: none; border-radius: var(--radius-xs); padding: 4px 6px; margin-left: -7px; }
+  .cat-row .cat-name-input:hover { border-color: var(--border); }
+  .cat-row .cat-name-input:focus { outline: none; border-color: var(--neon-blue); background: var(--surface-raised); }
   .cat-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) 90px 170px 150px 60px; gap: 14px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
   .cat-head { font-size: 12.5px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; padding-top: 4px; }
   .cat-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
@@ -107,6 +115,7 @@
   .layout-preset { text-align: left; background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; color: var(--text); transition: border-color 0.15s, box-shadow 0.15s, background 0.15s; }
   .layout-preset.sel { border-color: var(--neon-blue); background: color-mix(in srgb, var(--neon-blue) 8%, transparent); }
   .layout-preset b { display: block; font-size: 14px; }
+  .warn-hint kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; color: var(--text); }
   .warn-hint code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: var(--hover); color: var(--text); padding: 1px 5px; border-radius: 5px; }
   .layout-preset span { font-size: 12.5px; color: var(--text-muted); font-weight: 400; line-height: 1.4; }
   .layout-md { display: grid; grid-template-columns: 230px minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
@@ -276,8 +285,8 @@
           <input type="checkbox" name="budget_alert_enabled" value="yes" {{ 'checked' if values.budget_alert_enabled == 'yes' else '' }} style="display:none;">
           <span>Also notify when I cross 80% of this month's budget</span>
         </label>
-        <div style="display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;">
-          <button type="submit" class="submit-btn" style="margin-top:0;">Save settings</button>
+        <div class="form-actions">
+          <button type="submit" class="submit-btn">Save settings</button>
       </form>
           <form method="post" action="/settings/test-budget-alert" style="display:contents;"><input type="hidden" name="next" value="/settings"><button type="submit" class="btn-secondary">Test budget alert now</button></form>
         </div>
@@ -369,13 +378,19 @@
         <button type="button" class="collapse-btn" data-target="categories-body">&#9656;</button>
       </div>
       <div class="collapsible-body collapsed" id="categories-body">
-        <p class="warn-hint">What kinds of things you track. <b style="color:var(--text);">Type</b> sets the words used for that category (Series for comics, Set for trading cards, Line for figures&hellip;). <b style="color:var(--text);">Numbered issues</b>: on for anything sold as #1, #2, #3&hellip; (comics, manga volumes), so Price creep can track price rises per series; it follows the type, and you can still change it.</p>
+        <p class="warn-hint">What kinds of things you track. Click a name to rename it, or its dot to change its colour; renaming one to the name of another merges the two. <b style="color:var(--text);">Type</b> sets the words used (Series for comics, Set for trading cards, Theme for LEGO&hellip;). <b style="color:var(--text);">Numbered issues</b>: on for anything sold as #1, #2, #3&hellip; (comics, manga volumes), so Price creep can track price rises per series; it follows the type, and you can still change it.</p>
         <div class="cat-list">
           <div class="cat-row cat-head"><span></span><span>Name</span><span>Items</span><span class="kind-cell">Type</span><span>Numbered issues</span><span></span></div>
           {% for c in categories_with_counts %}
           <div class="cat-row">
-            <span class="cat-dot" style="background:{{ c.color }};"></span>
-            <span>{{ c.name }}</span>
+            <form method="post" action="/settings/categories/{{ c.id }}/color" class="cat-color-form">
+              <input type="hidden" name="next" value="/settings#categories-card">
+              <input type="color" name="color" value="{{ c.color }}" class="cat-color" aria-label="Colour: {{ c.name }}" title="Change colour" onchange="this.form.submit()">
+            </form>
+            <form method="post" action="/settings/categories/{{ c.id }}/rename" class="cat-name-form">
+              <input type="hidden" name="next" value="/settings#categories-card">
+              <input type="text" name="name" value="{{ c.name }}" class="cat-name-input" maxlength="60" aria-label="Rename {{ c.name }}" title="Click to rename" onchange="this.form.submit()" required>
+            </form>
             <span class="cat-count">{{ c.item_count }} item{{ "s" if c.item_count != 1 else "" }}</span>
             <form method="post" action="/settings/categories/{{ c.id }}/kind" class="kind-cell">
               <input type="hidden" name="next" value="/settings#categories-card">
@@ -727,6 +742,7 @@
       <div class="getting-started-step"><span class="gs-num">3</span><div><b>Turn on notifications.</b> Alerts &rarr; Notifications: pick a provider (ntfy, Gotify, Telegram or a webhook) and send a test. You'll then get one message a day when something releases tomorrow.</div></div>
       {% if sync_enabled() %}<div class="getting-started-step"><span class="gs-num">4</span><div><b>Connect the Android app (optional).</b> Settings &rarr; Sync, generate a key, paste it into the app. From then on both stay in step automatically.</div></div>{% endif %}
       <p class="warn-hint" style="margin:14px 0 0;">Want the quick setup again? <a href="/welcome">Run the setup guide</a> - what you collect, pre-orders, pages, budget, theme and password. Nothing is lost; every step can be skipped.</p>
+      <p class="warn-hint" style="margin:10px 0 0;">Keyboard shortcuts: <kbd>/</kbd> to search, and <kbd>Ctrl</kbd>+<kbd>K</kbd> (<kbd>&#8984;</kbd>+<kbd>K</kbd> on a Mac) to jump to any page or find an item.</p>
     </div>
   </div>
 
@@ -897,19 +913,15 @@ document.querySelectorAll('[data-catlimit-showall]').forEach(function (a) {
   try { remembered = localStorage.getItem(storageKey); } catch (e) {}
   // Only restore a remembered tab that's actually on the page (the Sync
   // tab is left out entirely while phone sync is hidden).
-  if (remembered && remembered !== 'general' && settingsTabs.indexOf(remembered) !== -1
+  var fromHash = (window.location.hash.match(/^#tab-(\w+)$/) || [])[1];
+  if (fromHash && document.getElementById('settings-tab-' + fromHash)) {
+    activate(fromHash);
+  } else if (remembered && remembered !== 'general' && settingsTabs.indexOf(remembered) !== -1
       && document.getElementById('settings-tab-' + remembered)) {
     activate(remembered);
   }
 })();
 
-document.querySelectorAll('[data-toggle-name]').forEach(function (toggle) {
-  toggle.addEventListener('click', function () {
-    toggle.classList.toggle('on');
-    var checkbox = toggle.parentElement.querySelector('input[name="' + toggle.dataset.toggleName + '"]');
-    if (checkbox) checkbox.checked = toggle.classList.contains('on');
-  });
-});
 
 var syncKeyInput = document.getElementById('sync-key-input');
 var syncKeyCopyBtn = document.getElementById('sync-key-copy-btn');

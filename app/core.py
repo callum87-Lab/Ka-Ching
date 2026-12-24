@@ -101,7 +101,7 @@ app = FastAPI(title="Ka-Ching!", lifespan=_lifespan, telemetry={
 templates = Jinja2Templates(directory=os.path.join(APP_DIR, "templates"))
 
 
-APP_VERSION = "3.4.0"
+APP_VERSION = "3.4.1"
 
 
 templates.env.globals["app_version"] = APP_VERSION
@@ -162,20 +162,68 @@ def safe_redirect(target, default="/"):
     return default
 
 
-def set_flash(cur, message):
-    """A short message shown once at the top of the next page."""
+def set_flash(cur, message, undo=None):
+    """A short message shown once at the top of the next page, optionally
+    with an Undo button that posts to the given address."""
     notifications.set_setting(cur, "_flash_message", message)
+    notifications.set_setting(cur, "_flash_undo", undo or "")
+
+
+UNDO_WINDOW_MINUTES = 30
+
+
+def stash_removed(cur, ids):
+    """Keep a copy of items about to be removed, so the next page can offer
+    Undo instead of asking "are you sure?" first. One removal at a time is
+    kept; it can be put back for UNDO_WINDOW_MINUTES."""
+    ids = [int(i) for i in ids]
+    if not ids:
+        return 0
+    rows = [dict(r) for r in cur.execute(
+        f"SELECT * FROM items WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()]
+    notifications.set_setting(cur, "_undo_remove", json.dumps({"at": db.utc_now(), "rows": rows}))
+    return len(rows)
+
+
+def restore_removed(cur):
+    """Put back the last removal, if it's recent enough. Returns how many
+    items came back."""
+    try:
+        data = json.loads(notifications.get_setting(cur, "_undo_remove", "") or "{}")
+    except (ValueError, TypeError):
+        return 0
+    rows = data.get("rows") or []
+    try:
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(data.get("at", ""))
+    except (ValueError, TypeError):
+        return 0
+    if not rows or age > timedelta(minutes=UNDO_WINDOW_MINUTES):
+        return 0
+    cols = [r[1] for r in cur.execute("PRAGMA table_info(items)").fetchall()]
+    restored = 0
+    for row in rows:
+        keep = [c for c in cols if c in row]
+        cur.execute(f"INSERT OR IGNORE INTO items ({','.join(keep)}) VALUES ({','.join('?' * len(keep))})",
+                    [row[c] for c in keep])
+        restored += cur.rowcount
+        cur.execute("INSERT INTO item_history (item_id, changed_at, field_name, old_value, new_value) VALUES (?, ?, ?, ?, ?)",
+                    (row["id"], db.utc_now(), "restored", None, row.get("name")))
+    notifications.set_setting(cur, "_undo_remove", "")
+    return restored
 
 
 def _pop_flash():
+    """The waiting message and its Undo address (if any), cleared once read."""
     conn = db.get_db()
     cur = conn.cursor()
     message = notifications.get_setting(cur, "_flash_message", "") or ""
-    if message:
+    undo = notifications.get_setting(cur, "_flash_undo", "") or ""
+    if message or undo:
         notifications.set_setting(cur, "_flash_message", "")
+        notifications.set_setting(cur, "_flash_undo", "")
         conn.commit()
     conn.close()
-    return message
+    return {"message": message, "undo": undo} if message else None
 
 
 templates.env.globals["pop_flash"] = _pop_flash
@@ -213,6 +261,8 @@ def _json_for_script(value):
 
 
 templates.env.filters["json_script"] = _json_for_script
+templates.env.globals["today_date"] = date.today
+templates.env.globals["kind_hints"] = [[k, list(words)] for k, words in db._KIND_HINTS]
 
 
 def _nice_when(value, with_time=False):
@@ -766,7 +816,7 @@ def source_color(name: str) -> str:
         return "#2fd8ff"
     if name == "Whatnot" or name.startswith("Whatnot -"):
         return "#00e0b8"
-    h = int(hashlib.md5(name.encode("utf-8")).hexdigest(), 16)
+    h = int(hashlib.md5(name.encode("utf-8"), usedforsecurity=False).hexdigest(), 16)
     return SOURCE_PALETTE[h % len(SOURCE_PALETTE)]
 
 
@@ -780,7 +830,7 @@ def shop_color(name: str) -> str:
         return "var(--shop-2)"
     if name == "Whatnot" or name.startswith("Whatnot -"):
         return "var(--shop-3)"
-    h = int(hashlib.md5(name.encode("utf-8")).hexdigest(), 16)
+    h = int(hashlib.md5(name.encode("utf-8"), usedforsecurity=False).hexdigest(), 16)
     return "var(--shop-%d)" % (4 + h % 5)
 
 
@@ -802,18 +852,6 @@ def _per_request(fn):
         value = cache[key]
         return list(value) if isinstance(value, list) else value
     return wrapper
-
-
-@_per_request
-def _postage_rows(cur):
-    cur.execute("SELECT order_number, SUM(amount) AS amount FROM shipment_postage GROUP BY order_number")
-    return [(r["order_number"], r["amount"]) for r in cur.fetchall()]
-
-
-def _postage_by_order(cur):
-    """Exact postage per order number, summed across split deliveries.
-    Read once per page load (it's needed for every parcel on the page)."""
-    return dict(_postage_rows(cur))
 
 
 @_per_request
@@ -1756,7 +1794,7 @@ CARD_LAYOUT = [
         {"id": "dash.trend", "name": "Spending", "desc": "Spend per week or month, with your budget", "essential": True},
     ]},
     {"page": "Calendar", "path": "/calendar", "cards": [
-        {"id": "cal.mini", "name": "Mini calendar & spend by shop", "desc": "Small month view and this month's shop split"},
+        {"id": "cal.mini", "name": "Mini calendar & spend by shop", "desc": "Small month view, the next release day, this month's shop split and calendar links"},
         {"id": "cal.big", "name": "Month calendar", "desc": "The big calendar grid", "essential": True},
         {"id": "cal.heatmap", "name": "Activity", "desc": "Year-long spend heatmap"},
         {"id": "cal.list", "name": "Releases list", "desc": "Everything releasing this month", "essential": True},

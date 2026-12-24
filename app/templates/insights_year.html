@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Ka-Ching! &middot; {{ year }} in review{% endblock %}
+
+{% block extra_style %}
+  .yr-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .yr-years { display: flex; gap: 6px; flex-wrap: wrap; }
+  .yr-hero { grid-column: span 12; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px; align-items: center; }
+  .yr-hero-k { font-size: 14px; color: var(--text-muted); margin-bottom: 6px; }
+  .yr-hero-v { font-family: var(--font-figure); font-size: 76px; line-height: 1; letter-spacing: -0.02em; color: var(--text); }
+  .yr-hero-s { font-size: 14.5px; color: var(--text-muted); margin-top: 10px; line-height: 1.5; }
+  .yr-hero-s b { color: var(--text); font-weight: 600; }
+  .yr-up { color: var(--neon-pink); font-weight: 600; }
+  .yr-down { color: var(--neon-green); font-weight: 600; }
+  .yr-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; height: 150px; }
+  .yr-bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; }
+  .yr-bar .col { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; min-height: 0; }
+  .yr-bar i { display: block; width: 100%; max-width: 30px; border-radius: 4px 4px 2px 2px; background: color-mix(in srgb, var(--neon-blue) 70%, transparent); min-height: 2px; }
+  .yr-bar.best i { background: var(--neon-blue); }
+  .yr-bar span { font-size: 11.5px; color: var(--text-dim); }
+  .yr-tile { grid-column: span 4; }
+  .yr-tile .k { font-size: 13.5px; color: var(--text-muted); margin-bottom: 6px; }
+  .yr-tile .v { font-family: var(--font-figure); font-size: 34px; line-height: 1.05; color: var(--text); }
+  .yr-tile .s { font-size: 13px; color: var(--text-dim); margin-top: 6px; line-height: 1.45; }
+  .yr-tile .s b { color: var(--text-muted); font-weight: 600; }
+  .yr-list { grid-column: span 6; }
+  .yr-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(40px, 120px) auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); font-size: 14px; }
+  .yr-row:first-of-type { border-top: none; }
+  .yr-row .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .yr-row .n i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
+  .yr-track { height: 6px; border-radius: 4px; background: color-mix(in srgb, var(--text) 7%, transparent); overflow: hidden; }
+  .yr-track b { display: block; height: 100%; border-radius: 4px; background: var(--neon-blue); }
+  .yr-row .t { font-weight: 600; text-align: right; white-space: nowrap; }
+  .yr-empty { grid-column: span 12; text-align: center; padding: 48px 20px; color: var(--text-dim); }
+  @media (max-width: 900px) {
+    .yr-hero { grid-template-columns: 1fr; }
+    .yr-hero-v { font-size: 56px; }
+    .yr-tile { grid-column: span 6; }
+    .yr-list { grid-column: span 12; }
+  }
+  @media (max-width: 560px) { .yr-tile { grid-column: span 12; } .yr-bars { gap: 3px; height: 120px; } .yr-bar span { font-size: 10.5px; } }
+{% endblock %}
+
+{% block content %}
+<div class="page-head yr-head">
+  <div>
+    <h1>{{ year }} in review</h1>
+    <p>{% if is_current_year %}Your collecting year so far{% else %}Your collecting year, start to finish{% endif %}</p>
+  </div>
+  {% if years|length > 1 %}
+  <div class="yr-years" role="tablist" aria-label="Year">
+    {% for y in years[:6] %}<a class="tab-pill{{ ' active' if y == year else '' }}" href="/insights/year?year={{ y }}" role="tab" aria-selected="{{ 'true' if y == year else 'false' }}" style="padding:5px 12px; font-size:13px;">{{ y }}</a>{% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+{% if not review %}
+<div class="grid"><div class="card yr-empty">Nothing tracked in {{ year }} yet.</div></div>
+{% else %}
+{% set r = review %}
+<div class="grid">
+  <div class="card yr-hero">
+    <div>
+      <div class="yr-hero-k">{% if is_current_year %}Spent and due so far in {{ year }}{% else %}Spent in {{ year }}{% endif %}</div>
+      <div class="yr-hero-v">{{ currency() }}{{ "{:,.2f}".format(r.total) }}</div>
+      <div class="yr-hero-s">
+        <b>{{ r.count }}</b> item{{ "s" if r.count != 1 else "" }} and {{ currency() }}{{ "{:,.2f}".format(r.shipping) }} of shipping{% if r.active_months > 1 %}, about <b>{{ currency() }}{{ "{:,.0f}".format(r.avg_month) }}</b> a month{% endif %}.
+        {% if r.change_pct is not none %}<br>{% if r.change_pct > 0 %}<span class="yr-up">{{ r.change_pct }}% more</span>{% elif r.change_pct < 0 %}<span class="yr-down">{{ -r.change_pct }}% less</span>{% else %}The same{% endif %} than {% if is_current_year %}by this point in {{ year - 1 }} ({{ currency() }}{{ "{:,.2f}".format(r.to_date_total) }} up to today, against {{ currency() }}{{ "{:,.2f}".format(r.prev_total) }}){% else %}{{ year - 1 }} ({{ currency() }}{{ "{:,.2f}".format(r.prev_total) }}){% endif %}.{% endif %}
+      </div>
+    </div>
+    <div>
+      <div class="yr-bars" role="img" aria-label="Spend each month of {{ year }}">
+        {% for m in r.months %}
+        <div class="yr-bar{{ ' best' if r.busiest and m.name == r.busiest.name else '' }}" title="{{ m.name }}: {{ currency() }}{{ '{:,.2f}'.format(m.total) }}"><div class="col"><i style="height:{{ [m.pct, 1]|max }}%;"></i></div><span>{{ m.label }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card yr-tile">
+    <div class="k">Biggest month</div>
+    {% if r.busiest %}<div class="v">{{ r.busiest.name }}</div>
+    <div class="s"><b>{{ currency() }}{{ "{:,.2f}".format(r.busiest.total) }}</b> across {{ r.busiest.count }} item{{ "s" if r.busiest.count != 1 else "" }}{% if r.quietest %}. Quietest was {{ r.quietest.name }} ({{ currency() }}{{ "{:,.2f}".format(r.quietest.total) }}){% endif %}.</div>{% endif %}
+  </div>
+  <div class="card yr-tile">
+    <div class="k">Priciest single item</div>
+    <div class="v">{{ currency() }}{{ "{:,.2f}".format(r.priciest.price) }}</div>
+    <div class="s">{{ r.priciest.name }}</div>
+  </div>
+  {% if r.big_day.count > 1 %}
+  <div class="card yr-tile">
+    <div class="k">Busiest day</div>
+    <div class="v">{{ r.big_day.date|nice_when }}</div>
+    <div class="s"><b>{{ r.big_day.count }}</b> items out the same day.</div>
+  </div>
+  {% else %}
+  <div class="card yr-tile">
+    <div class="k">Shipping</div>
+    <div class="v">{{ currency() }}{{ "{:,.2f}".format(r.shipping) }}</div>
+    <div class="s">{{ (r.shipping / r.item_total * 100)|round|int if r.item_total else 0 }}% on top of the items.</div>
+  </div>
+  {% endif %}
+  <div class="card yr-tile">
+    <div class="k">Average item</div>
+    <div class="v">{{ currency() }}{{ "{:,.2f}".format(r.avg_item) }}</div>
+    <div class="s">Before shipping.</div>
+  </div>
+  {% if r.top_shop %}
+  <div class="card yr-tile">
+    <div class="k">Favourite shop</div>
+    <div class="v" style="font-size:28px;">{{ r.top_shop.name }}</div>
+    <div class="s"><b>{{ currency() }}{{ "{:,.2f}".format(r.top_shop.total) }}</b> of items, {{ (r.top_shop.total / r.item_total * 100)|round|int }}% of the year.</div>
+  </div>
+  {% endif %}
+  <div class="card yr-tile">
+    <div class="k">Saved by cancelling</div>
+    <div class="v">{{ currency() }}{{ "{:,.2f}".format(r.cancelled.total) }}</div>
+    <div class="s">{% if r.cancelled.count %}{{ r.cancelled.count }} order{{ "s" if r.cancelled.count != 1 else "" }} you didn't go through with.{% else %}Nothing cancelled this year.{% endif %}</div>
+  </div>
+</div>
+
+<div class="grid">
+  {% if r.top_groups %}
+  {% set gtop = r.top_groups[0].total or 1 %}
+  <div class="card yr-list">
+    <div class="card-title" style="margin-bottom:10px;">Top {{ r.words.many_lower }}</div>
+    {% for g in r.top_groups %}
+    <div class="yr-row"><span class="n" title="{{ g.series }}">{{ g.series }}</span><span class="yr-track"><b style="width:{{ (g.total / gtop * 100)|round|int }}%;"></b></span><span class="t mono">{{ currency() }}{{ "{:,.2f}".format(g.total) }}</span></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if r.top_cats|length > 1 %}
+  {% set ctop = r.top_cats[0].total or 1 %}
+  <div class="card yr-list">
+    <div class="card-title" style="margin-bottom:10px;">By category</div>
+    {% for c in r.top_cats %}
+    <div class="yr-row"><span class="n"><i style="background:{{ c.color }}"></i>{{ c.name }}</span><span class="yr-track"><b style="width:{{ (c.total / ctop * 100)|round|int }}%; background:{{ c.color }};"></b></span><span class="t mono">{{ currency() }}{{ "{:,.2f}".format(c.total) }}</span></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

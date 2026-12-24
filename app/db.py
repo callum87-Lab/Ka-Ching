@@ -1,5 +1,6 @@
 import contextvars
 import os
+import re
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -267,7 +268,8 @@ STARTER_CATEGORIES = [
     ("Magic: The Gathering", "#ff4d8d", 0, "cards"),
     ("Funko Pop", "#3cf2a6", 0, "figures"),
     ("DVD / Blu-ray", "#c77dff", 0, "film"),
-    ("Books", "#8fd3c9", 0, "manga"),
+    ("Books", "#8fd3c9", 0, "books"),
+    ("LEGO", "#e63946", 0, "lego"),
     ("Vinyl", "#f07167", 0, "vinyl"),
     ("Coins", "#d4a373", 0, "general"),
     ("Other", "#7c89ad", 0, "general"),
@@ -280,9 +282,11 @@ STARTER_CATEGORIES = [
 #   numbered: items carry issue numbers, so Price creep works for them.
 KINDS = {
     "comics":  {"name": "Comics",           "examples": "Comics, omnibuses",       "group": "Series",    "item": "issue",   "numbered": True},
-    "manga":   {"name": "Manga and books",  "examples": "Manga, books, novels",    "group": "Series",    "item": "volume",  "numbered": True},
+    "manga":   {"name": "Manga",            "examples": "Manga, light novels",     "group": "Series",    "item": "volume",  "numbered": True},
+    "books":   {"name": "Books",            "examples": "Novels, non-fiction",     "group": "Author",    "item": "book",    "numbered": False},
     "cards":   {"name": "Trading cards",    "examples": "Pokémon, Magic, sealed",  "group": "Set",       "item": "item",    "numbered": False},
-    "figures": {"name": "Figures and toys", "examples": "Funko, statues, Lego",    "group": "Line",      "item": "figure",  "numbered": False},
+    "figures": {"name": "Figures and toys", "examples": "Funko, statues, toys",    "group": "Line",      "item": "figure",  "numbered": False},
+    "lego":    {"name": "LEGO and bricks",  "examples": "LEGO sets, minifigures",  "group": "Theme",     "item": "set",     "numbered": False},
     "vinyl":   {"name": "Vinyl and music",  "examples": "Records, CDs, cassettes", "group": "Artist",    "item": "release", "numbered": False},
     "film":    {"name": "Films and TV",     "examples": "DVD, Blu-ray, 4K",        "group": "Franchise", "item": "release", "numbered": False},
     "games":   {"name": "Video games",      "examples": "Games, consoles",         "group": "Platform",  "item": "game",    "numbered": False},
@@ -294,9 +298,11 @@ DEFAULT_KIND = "general"
 _KIND_HINTS = [
     ("cards",   ("pokémon", "pokemon", "magic", "mtg", "yu-gi-oh", "yugioh", "lorcana", "one piece card",
                  "trading card", "tcg", "booster", "sealed")),
-    ("manga",   ("manga", "book", "novel", "light novel")),
+    ("manga",   ("manga", "light novel")),
     ("comics",  ("comic", "omnibus", "graphic novel", "trade paperback", "tpb", "collected edition")),
-    ("figures", ("funko", "figure", "statue", "toy", "lego", "action figure", "pop!")),
+    ("lego",    ("lego", "brick", "minifig")),
+    ("books",   ("book", "novel", "paperback", "hardback")),
+    ("figures", ("funko", "figure", "statue", "toy", "action figure", "pop!")),
     ("vinyl",   ("vinyl", "record", "music", "cd", "cassette", "album")),
     ("film",    ("dvd", "blu-ray", "bluray", "4k", "film", "movie", "steelbook")),
     ("games",   ("game", "console", "nintendo", "playstation", "xbox", "switch")),
@@ -319,6 +325,24 @@ def _backfill_category_kinds(conn):
     rows = conn.execute("SELECT id, name, has_series FROM categories WHERE kind IS NULL OR kind = ''").fetchall()
     for r in rows:
         conn.execute("UPDATE categories SET kind = ? WHERE id = ?", (guess_kind(r["name"], r["has_series"]), r["id"]))
+
+def _split_books_kind(conn):
+    """Once, on upgrading to v3.4.1: categories that look like books (not
+    manga) and were filed under the old "Manga and books" type move to the
+    new Books type; ones that look like LEGO move from Figures and toys to
+    LEGO. Categories you set by hand to something else are left alone."""
+    if conn.execute("SELECT 1 FROM settings WHERE key = 'kinds_v341'").fetchone():
+        return
+    for r in conn.execute("SELECT id, name, kind FROM categories").fetchall():
+        guess = guess_kind(r["name"])
+        if (r["kind"] == "manga" and guess == "books") or (r["kind"] == "figures" and guess == "lego"):
+            conn.execute("UPDATE categories SET kind = ? WHERE id = ?", (guess, r["id"]))
+            # Books and LEGO aren't sold as #1, #2, #3: switch Numbered
+            # issues off too, unless the category is already in use.
+            conn.execute("""UPDATE categories SET has_series = 0 WHERE id = ?
+                            AND id NOT IN (SELECT DISTINCT category_id FROM items WHERE category_id IS NOT NULL)""", (r["id"],))
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('kinds_v341', 'yes')")
+
 
 def _backfill_numbered_defaults(conn):
     """Once, on upgrading to v3.4: unused categories of a numbered type
@@ -421,6 +445,19 @@ def _retire_old_dashboard_cards(conn):
             conn.execute("UPDATE settings SET value = ? WHERE key = 'hidden_cards'", (json.dumps(hidden),))
 
 
+_COLOUR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _clean_category_colours(conn):
+    """A category colour is used inside page markup, so anything that isn't
+    a plain #rrggbb value (say, from a hand-edited or old backup) is put
+    back to a palette colour. Runs at every start and after a restore."""
+    for n, (cid, colour) in enumerate(conn.execute("SELECT id, color FROM categories").fetchall()):
+        if not isinstance(colour, str) or not _COLOUR_RE.match(colour):
+            conn.execute("UPDATE categories SET color = ? WHERE id = ?",
+                         (EXTRA_CATEGORY_COLORS[n % len(EXTRA_CATEGORY_COLORS)], cid))
+
+
 def init_db():
     conn = get_db()
     conn.executescript(SCHEMA)
@@ -432,6 +469,8 @@ def init_db():
     _seed_categories(conn)
     _backfill_category_kinds(conn)
     _backfill_numbered_defaults(conn)
+    _split_books_kind(conn)
     _backfill_categories(conn)
+    _clean_category_colours(conn)
     conn.commit()
     conn.close()

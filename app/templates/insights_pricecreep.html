@@ -45,7 +45,7 @@
   .trend-pill.trend-flat { color: var(--text-dim); background: color-mix(in srgb, var(--text) 6%, transparent); }
   .trend-pill.trend-down { color: var(--neon-green); background: color-mix(in srgb, var(--neon-green) 10%, transparent); }
   .creep-table .nowrap { white-space: nowrap; }
-  .cat-dot-inline { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 9px; vertical-align: 1px; box-shadow: 0 0 6px var(--c); }
+  .cat-dot-inline { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 9px; vertical-align: 1px; }
   .prem { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 12.5px; }
   .prem-track { width: 90px; height: 6px; border-radius: 4px; background: color-mix(in srgb, var(--text) 6%, transparent); flex: 0 0 90px; }
   .prem-fill { height: 6px; border-radius: 4px; background: linear-gradient(90deg, var(--neon-violet), var(--neon-pink)); }
@@ -161,7 +161,7 @@
       <tbody id="creep-table-body">
         {% for s in all_series_stats|sort(attribute='change_pct', reverse=true) %}
         <tr data-change="{{ s.change_pct }}" data-issues="{{ s.issue_count }}">
-          <td><span class="cat-dot-inline" style="--c:{{ s.category_color }}; background:{{ s.category_color }};" title="{{ s.category_name }}" aria-label="{{ s.category_name }}"></span>{{ s.series }}</td>
+          <td><span class="cat-dot-inline" role="img" style="--c:{{ s.category_color }}; background:{{ s.category_color }};" title="{{ s.category_name }}" aria-label="{{ s.category_name }}"></span>{{ s.series }}</td>
           <td class="num mono">{{ s.issue_count }}</td>
           <td class="mono nowrap"><span class="{{ 'muted' if s.change_pct > 0 else '' }}">{{ currency() }}{{ "{:,.2f}".format(s.first_price) }}</span> &rarr; <span style="{{ 'color:var(--neon-pink);' if s.change_pct > 0 else '' }}">{{ currency() }}{{ "{:,.2f}".format(s.latest_price) }}</span></td>
           <td class="num">

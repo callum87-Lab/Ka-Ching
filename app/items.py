@@ -1,5 +1,10 @@
 """Item routes: logging orders (manual and paste import), editing, marking paid, delays, bulk actions."""
 from .core import *  # noqa: F401,F403 - the shared app, templates and helpers
+from . import csv_import
+
+# The review screen sends about 13 boxes per row, and the form reader stops
+# at 1,000 unless told otherwise (about 75 rows), so allow for a full file.
+MAX_REVIEW_FIELDS = csv_import.MAX_ROWS * 20
 
 
 def _valid_category_id(cur, raw):
@@ -27,6 +32,14 @@ def _resolve_category(cur, raw):
         if valid:
             return valid
     return _create_category(cur, text)
+
+
+def _valid_iso(raw):
+    """A YYYY-MM-DD string if it is one, else None."""
+    try:
+        return date.fromisoformat((raw or "").strip()).isoformat()
+    except ValueError:
+        return None
 
 
 def _parse_item_form_date(raw: str, fallback: date) -> str:
@@ -163,6 +176,9 @@ def mark_item(item_id: int, action: str = Form(...), next: str | None = Form(Non
         cur.execute("SELECT name FROM items WHERE id = ?", (item_id,))
         removed_row = cur.fetchone()
         if removed_row:
+            stash_removed(cur, [item_id])
+            set_flash(cur, f"Removed {removed_row['name']}.", undo="/items/undo-remove")
+        if removed_row:
             cur.execute(
                 "INSERT INTO item_history (item_id, changed_at, field_name, old_value, new_value) VALUES (?, ?, ?, ?, ?)",
                 (item_id, now, "removed", removed_row["name"], None),
@@ -186,6 +202,18 @@ def mark_item(item_id: int, action: str = Form(...), next: str | None = Form(Non
     return RedirectResponse(url=next or "/", status_code=303)
 
 
+@app.post("/items/undo-remove")
+def undo_remove(next: str | None = Form(None)):
+    """Puts back the last removal (single or bulk) while it's still recent."""
+    conn = db.get_db()
+    cur = conn.cursor()
+    n = restore_removed(cur)
+    set_flash(cur, f"Put back {n} item{'s' if n != 1 else ''}." if n else "That's too long ago to undo now.")
+    conn.commit()
+    conn.close()
+    return RedirectResponse(url=safe_redirect(next, "/orders"), status_code=303)
+
+
 @app.post("/items/bulk-action")
 def bulk_item_action(
     item_ids: list[str] = Form(...),
@@ -200,6 +228,7 @@ def bulk_item_action(
     now = db.utc_now()
 
     if bulk_action == "remove":
+        stash_removed(cur, now_ids)
         cur.executemany("DELETE FROM items WHERE id = ?", [(i,) for i in now_ids])
         logger.info("BULK ACTION: removed %d items: %s", cur.rowcount, now_ids)
     elif bulk_action == "cancel":
@@ -259,7 +288,7 @@ def bulk_item_action(
         "delay": f"Moved {things} back {days} days." if days in (30, 60, 90) else None,
     }.get(bulk_action)
     if done and n:
-        set_flash(cur, done)
+        set_flash(cur, done, undo="/items/undo-remove" if bulk_action == "remove" else None)
     conn.commit()
     conn.close()
     return RedirectResponse(url=next or "/", status_code=303)
@@ -273,13 +302,50 @@ def new_items_form_v2(request: Request):
     cur.execute("SELECT source FROM items ORDER BY imported_at DESC LIMIT 1")
     last_row = cur.fetchone()
     last_used_source = last_row["source"] if last_row else DEFAULT_SOURCE
+    what_if = _what_if_months(cur)
     conn.close()
     return render("logorders.html", {
         "request": request,
         "all_sources": all_sources,
         "last_used_source": last_used_source,
         "result": None,
+        "what_if": what_if,
     })
+
+
+def _what_if_months(cur):
+    """For the "what if" line on Add by hand: what this month and the next
+    eleven already come to (items plus shipping, as the Dashboard counts
+    them), the budget to compare against, and the shipping estimate per
+    shop for a new parcel."""
+    today = date.today()
+    months = {}
+    start = today.replace(day=1)
+    for _ in range(12):
+        m_start, m_end = month_bounds(start)
+        items = fetch_items_between(cur, m_start, m_end)
+        groups = group_by_date(items)
+        ship = compute_shipping_for_groups(cur, groups)[0] if groups else 0.0
+        months[start.strftime("%Y-%m")] = {"label": start.strftime("%B %Y"),
+                                           "total": round(sum(i["price"] for i in items) + ship, 2)}
+        start = (m_end + timedelta(days=1))
+    status = _topbar_budget_status()
+    cycle = notifications.get_setting(cur, "budget_cycle", "monthly")
+    budget = None
+    if status and cycle == "monthly":
+        try:
+            budget = float(notifications.get_setting(cur, "monthly_budget", "") or 0) or None
+        except ValueError:
+            budget = None
+    estimates = {src: get_shipping_estimate(cur, src)[0] for src in get_all_sources(cur)}
+    return {
+        "months": months,
+        "this_month": today.strftime("%Y-%m"),
+        "budget": budget,
+        "this_month_budget": status["monthly_budget"] if status and cycle == "monthly" else budget,
+        "estimates": estimates,
+        "default_estimate": get_shipping_estimate(cur, None)[0],
+    }
 
 
 @app.post("/items/new")
@@ -542,9 +608,40 @@ def import_preview(request: Request, order_text: str = Form(...), shop_hint: str
     })
 
 
+@app.post("/import/csv")
+async def import_csv(request: Request, csv_file: UploadFile = File(...), category_id: str = Form("")):
+    """A spreadsheet of items -> the same review screen as a pasted order."""
+    raw = await csv_file.read(csv_import.MAX_BYTES + 1)
+    conn = db.get_db()
+    cur = conn.cursor()
+    preview = csv_import.parse_csv(raw, notifications.get_setting(cur, "currency_symbol", "gbp"))
+    if preview.get("error"):
+        set_flash(cur, preview["error"])
+        conn.commit()
+        conn.close()
+        return RedirectResponse(url="/items/new#csv", status_code=303)
+    preview["rows"] = check_preview_duplicates(cur, preview["rows"])
+    all_sources = get_all_sources(cur)
+    import_category_id = _resolve_category(cur, category_id) or db.default_category_id(conn)
+    conn.commit()
+    conn.close()
+    return render("importpreview.html", {
+        "request": request,
+        "preview": preview,
+        "all_sources": all_sources,
+        "import_category_id": import_category_id,
+    })
+
+
+@app.get("/import/csv-template")
+def csv_template():
+    return Response(csv_import.TEMPLATE, media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="ka-ching-import-template.csv"'})
+
+
 @app.post("/import/confirm")
 async def import_confirm(request: Request):
-    form = await request.form()
+    form = await request.form(max_fields=MAX_REVIEW_FIELDS)
     parser_type = form.get("parser_type", "generic")
     next_url = safe_redirect(form.get("next"), "/")
 
@@ -667,17 +764,24 @@ async def import_confirm(request: Request):
         cur = conn.cursor()
         created = []
         skipped = 0
+        existing_counts = {}
         order_sources = {}
         for it in kept_items:
             item_source = it["source"] or "Unknown shop"
-            release_iso = it["release_date_raw"] or None
+            release_iso = _valid_iso(it["release_date_raw"])
+            placed_iso = _valid_iso(it["placed_date_raw"]) or today.isoformat()
             # The same item in the same order is already tracked (e.g. the
-            # page was pasted twice): leave the existing one alone.
-            cur.execute(
-                "SELECT 1 FROM items WHERE order_number IS ? AND name = ? AND abs(price - ?) < 0.005",
-                (it["order_number"], it["name"], it["price"]),
-            )
-            if cur.fetchone():
+            # page or file was imported twice): leave the existing one alone.
+            # Two identical rows in one import (two copies) are both kept,
+            # so only as many are skipped as were already there beforehand.
+            key = (it["order_number"], it["name"], round(it["price"], 2))
+            if key not in existing_counts:
+                existing_counts[key] = cur.execute(
+                    "SELECT COUNT(*) FROM items WHERE order_number IS ? AND name = ? AND abs(price - ?) < 0.005",
+                    key,
+                ).fetchone()[0]
+            if existing_counts[key] > 0:
+                existing_counts[key] -= 1
                 skipped += 1
                 continue
             cur.execute(
@@ -689,7 +793,7 @@ async def import_confirm(request: Request):
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    it["name"], it["order_number"], today.isoformat(), it["status"] or "preorder",
+                    it["name"], it["order_number"], placed_iso, it["status"] or "preorder",
                     release_iso, it["charge_status"] or "not_charged", it["price"], it["note"], now, item_source,
                     it["tracking_number"], db.new_uuid(), now, it["category_id"], it["series"],
                 ),

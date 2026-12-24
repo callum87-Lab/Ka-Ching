@@ -172,7 +172,7 @@
       </form>
       <span class="row-name">{{ item.name }}<span class="late-tag">{{ item.days_late }}d late</span></span>
       <span class="row-price mono">{{ currency() }}{{ "{:,.2f}".format(item.price) }}</span>
-      <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action">
+      <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action" aria-label="Select {{ item.name }}">
       <div class="row-menu-wrap">
         <button type="button" class="row-menu-btn" data-drawer-template="drawer-aw-{{ item.id }}">&#8942;</button>
       </div>
@@ -214,13 +214,13 @@
       <div class="warn-item-row">
         <span class="row-name">Order #{{ item.order_number or '—' }}</span>
         <span class="row-price mono">{{ currency() }}{{ "{:,.2f}".format(item.price) }}</span>
-        <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action">
+        <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action" aria-label="Select {{ item.name }}">
         <div class="row-menu-wrap">
           <button type="button" class="row-menu-btn" data-drawer-template="drawer-dup-{{ item.id }}">&#8942;</button>
         </div>
         <template id="drawer-dup-{{ item.id }}" class="drawer-template">
           <a href="/items/{{ item.id }}/edit">Edit</a>
-          <form method="post" action="/items/{{ item.id }}/mark" onsubmit="return confirm('Remove this permanently? This cannot be undone.');">
+          <form method="post" action="/items/{{ item.id }}/mark">
             <input type="hidden" name="next" value="/alerts">
             <input type="hidden" name="action" value="remove">
             <button type="submit" class="danger">Remove</button>
@@ -284,13 +284,13 @@
       <span class="row-name">{{ item.name }}{% if item.release_date %} &middot; {{ item.release_date }}{% endif %}</span>
       <span class="row-price mono">{{ currency() }}{{ "{:,.2f}".format(item.price) }}</span>
       <form method="post" action="/alerts/fine"><input type="hidden" name="item_id" value="{{ item.id }}"><input type="hidden" name="kind" value="ghost"><input type="hidden" name="next" value="/alerts"><button type="submit" class="fine-btn" title="Keep it and stop flagging it; you can put it back below">Fine as it is</button></form>
-      <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action">
+      <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action" aria-label="Select {{ item.name }}">
       <div class="row-menu-wrap">
         <button type="button" class="row-menu-btn" data-drawer-template="drawer-ghost-{{ item.id }}">&#8942;</button>
       </div>
       <template id="drawer-ghost-{{ item.id }}" class="drawer-template">
         <a href="/items/{{ item.id }}/edit">Edit</a>
-        <form method="post" action="/items/{{ item.id }}/mark" onsubmit="return confirm('Remove this permanently? This cannot be undone.');">
+        <form method="post" action="/items/{{ item.id }}/mark">
           <input type="hidden" name="next" value="/alerts">
           <input type="hidden" name="action" value="remove">
           <button type="submit" class="danger">Remove</button>
@@ -532,12 +532,12 @@ document.getElementById('provider-select').addEventListener('change', function (
 });
 
 document.querySelectorAll('.notif-toggle-row .toggle-switch').forEach(function (toggle) {
-  toggle.addEventListener('click', function () {
-    toggle.classList.toggle('on');
-    var checkbox = toggle.parentElement.querySelector('input[type="checkbox"]');
-    if (checkbox) checkbox.checked = toggle.classList.contains('on');
+  // The switch itself follows its checkbox (see base.html); this only
+  // shows or hides the digest day when the weekly digest is switched.
+  var checkbox = toggle.parentElement.querySelector('input[type="checkbox"]');
+  if (checkbox) checkbox.addEventListener('change', function () {
     if (toggle.id === 'weekly-digest-toggle') {
-      document.getElementById('weekly-digest-day-row').style.display = toggle.classList.contains('on') ? '' : 'none';
+      document.getElementById('weekly-digest-day-row').style.display = checkbox.checked ? '' : 'none';
     }
   });
 });
