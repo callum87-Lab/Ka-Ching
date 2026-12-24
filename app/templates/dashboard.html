@@ -3,39 +3,18 @@
 
 {% block extra_style %}
 
-  .ring-wrap { position: relative; width: 100px; height: 100px; margin: 0 auto; }
-  .ring-wrap svg { width: 100px; height: 100px; }
   .ring-label { font-size: 14.5px; color: var(--text-muted); margin: 6px 0 2px; }
-  .ring-sub { font-size: 13px; color: var(--text-dim); }
-  .ring-detail { font-size: 13px; color: var(--text-muted); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
   .ring-detail .dim { color: var(--text-dim); }
   .ring-detail.warn { color: var(--neon-pink); font-weight: 600; }
-  .plain-stat-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
   .plain-stat-head .card-icon-badge { width: 22px; height: 22px; }
   .plain-stat-head .card-icon-badge svg { width: 12px; height: 12px; }
   .plain-stat-head .card-icon-badge.violet { color: var(--neon-violet); background: color-mix(in srgb, var(--neon-violet) 10%, transparent); border-color: color-mix(in srgb, var(--neon-violet) 30%, transparent); }
   .plain-stat-label { font-size: 14.5px; color: var(--text-muted); }
   .plain-stat-value { font-size: 25px; font-weight: 800; }
   .plain-stat-sub { font-size: 13px; color: var(--text-dim); margin-top: 4px; }
-  .plain-stat-chip { display: inline-block; margin-top: 12px; font-size: 13px; font-weight: 700; color: var(--neon-violet); background: color-mix(in srgb, var(--neon-violet) 12%, transparent); border: 1px solid color-mix(in srgb, var(--neon-violet) 30%, transparent); padding: 3px 10px; border-radius: 999px; }
-  .plain-stat-bar-track { height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--text) 6%, transparent); overflow: hidden; margin-top: 12px; }
-  .plain-stat-bar-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--neon-blue), color-mix(in srgb, var(--neon-blue) 70%, var(--text))); }
-  .plain-stat-bar-legend { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--text-dim); margin-top: 8px; }
   .plain-stat-bar-legend .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--neon-blue); display: inline-block; margin-right: 5px; }
-  .plain-stat-bar-legend b { color: var(--text); font-weight: 700; }
 
-  .yearreview-card { grid-column: span 6; }
-  .yr-compare { display: flex; align-items: center; margin-bottom: 14px; }
-  .yr-compare-col { flex: 1; }
-  .yr-compare-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
-  .yr-compare-value { font-size: 22px; font-weight: 800; }
   .yr-compare-value.dim { color: var(--text-muted); font-size: 18px; }
-  .yr-compare-sub { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
-  .yr-compare-divider { width: 1px; height: 40px; background: var(--border); margin: 0 20px; }
-  .yr-compare-bar-track { height: 6px; border-radius: 4px; background: color-mix(in srgb, var(--text) 6%, transparent); overflow: hidden; margin-bottom: 8px; }
-  .yr-compare-bar-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--neon-blue), var(--neon-violet)); }
-  .yr-compare-bar-label { font-size: 11.5px; color: var(--text-dim); }
-  .yr-compare-bar-label b { color: var(--text); }
   .thisweek-total.thisweek-none { font-family: inherit; color: var(--text-dim); font-weight: 600; font-size: 13px; }
 
   .alerts-card { grid-column: span 5; }
@@ -196,6 +175,10 @@
   <h1>{{ current_month_label }}</h1>
   <p>Shipping estimated at {{ currency() }}{{ "{:,.2f}".format(shipping_estimate) }} per parcel</p>
 </div>
+{% set _today = today_date() %}
+{% if _today.month == 12 or _today.month == 1 %}
+<div class="kc-flash" role="note"><span>Your {{ _today.year if _today.month == 12 else _today.year - 1 }} in review is ready.</span><a href="/insights/year" style="margin-left:auto; font-weight:700; color:var(--neon-blue);">Have a look &rarr;</a></div>
+{% endif %}
 
 {% if date_changes_flash %}
 <div class="grid">
@@ -346,7 +329,7 @@
                   <input type="hidden" name="action" value="cancel">
                   <button type="submit">Cancel</button>
                 </form>
-                <form method="post" action="/items/{{ item.id }}/mark" onsubmit="return confirm('Remove this permanently? This cannot be undone.');">
+                <form method="post" action="/items/{{ item.id }}/mark">
                   <input type="hidden" name="next" value="/">
                   <input type="hidden" name="action" value="remove">
                   <button type="submit" class="danger">Remove</button>

@@ -5,6 +5,15 @@
   .logorders-tabs { display: flex; gap: 8px; margin-bottom: 20px; }
   .logorders-tab { padding: 9px 18px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); cursor: pointer; white-space: nowrap; flex-shrink: 0; }
   .form-card { grid-column: span 12; }
+  @media (max-width: 560px) {
+    .logorders-tabs { gap: 2px; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+    .logorders-tabs::-webkit-scrollbar { display: none; }
+    .main .logorders-tab { padding-left: 10px; padding-right: 10px; font-size: 13.5px; }
+  }
+  .what-if { margin: 6px 0 4px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--surface-raised); border: 1px solid var(--border); font-size: 13.5px; color: var(--text-muted); line-height: 1.5; }
+  .what-if b { color: var(--text); font-weight: 600; }
+  .what-if .over { color: var(--neon-pink); font-weight: 600; }
+  .what-if .under { color: var(--neon-green); font-weight: 600; }
   .settings-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
   .settings-form-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 14px; }
   .field-label { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: var(--text-muted); font-weight: 600; }
@@ -53,13 +62,14 @@
 
 <div class="page-head">
   <h1>Log orders</h1>
-  <p>Paste an order-history page, or add items by hand</p>
+  <p>Paste an order-history page, add items by hand, or import a spreadsheet</p>
 </div>
 
 <div class="grid">
   <div class="logorders-tabs">
     <button type="button" class="logorders-tab active" data-target="tab-paste">Paste an order</button>
     <button type="button" class="logorders-tab" data-target="tab-manual">Add by hand</button>
+    <button type="button" class="logorders-tab" data-target="tab-csv">Import a spreadsheet</button>
   </div>
 </div>
 
@@ -97,8 +107,8 @@
         </div>
         <textarea name="order_text" class="paste-textarea" placeholder="Paste order history here..." required></textarea>
         <p class="warn-hint" style="max-width:none; margin:10px 0 0;">Mixed order? Pick the most common category here, then change individual items on the review screen.</p>
-        <div style="display:flex; gap:10px; margin-top:14px;">
-          <button type="submit" class="submit-btn" style="margin-top:0;">Import</button>
+        <div class="form-actions">
+          <button type="submit" class="submit-btn">Import</button>
           <button type="button" id="clear-paste-btn" class="clear-btn">Clear</button>
         </div>
       </form>
@@ -143,6 +153,7 @@
           </div>
         </div>
         <button type="button" id="add-row-btn" class="add-row-btn">+ Add another item</button>
+        <div class="what-if" id="what-if" hidden aria-live="polite"></div>
 
         <label class="notif-toggle-row" style="border-top:1px solid var(--border); margin-top:10px; cursor:pointer;">
           <span class="toggle-switch" id="already-paid-toggle"></span>
@@ -150,8 +161,8 @@
           <span>Already paid (applies to all rows above)</span>
         </label>
 
-        <div style="display:flex; gap:10px;">
-          <button type="submit" class="submit-btn" style="margin-top:0;">Add item(s)</button>
+        <div class="form-actions">
+          <button type="submit" class="submit-btn">Add item(s)</button>
           <button type="button" id="clear-manual-btn" class="clear-btn">Clear</button>
         </div>
       </form>
@@ -159,6 +170,26 @@
     </div>
   </div>
 </div><!-- /tab-manual -->
+
+<div id="tab-csv" style="display:none;">
+  <div class="grid">
+    <div class="card form-card">
+      <div class="card-title" style="margin-bottom:6px;">Import a spreadsheet</div>
+      <p class="warn-hint" style="max-width:none;">Already keep a spreadsheet? Save it as a CSV file (File &rarr; Save as / Download &rarr; CSV in Excel, Google Sheets or LibreOffice) and upload it here. You'll see every row on a review screen before anything is saved.</p>
+      <p class="warn-hint" style="max-width:none;">The first row needs headings. Ka-Ching! needs a <b>name</b> and a <b>price</b> column, and also reads <b>release date</b>, <b>shop</b>, <b>category</b>, <b>series / set</b>, <b>order number</b>, <b>order date</b>, <b>paid</b> (yes/no), <b>tracking</b> and <b>notes</b>. Headings can be worded your way ("Title", "Cost", "Store"&hellip;). Ka-Ching!'s own CSV export reads straight back in.</p>
+      <form method="post" action="/import/csv" enctype="multipart/form-data" style="margin-top:14px;">
+        <label class="field-label" style="margin-bottom:14px;"><span>CSV file</span><input class="field-input" type="file" name="csv_file" accept=".csv,text/csv" required></label>
+        <label class="field-label" style="max-width:420px;"><span>Category for rows without one</span>
+          <input type="text" name="category_id" class="field-input category-input" value="{{ (all_categories() | selectattr('id', 'equalto', default_category_id()) | map(attribute='name') | first) or '' }}" placeholder="Pick or type a category" autocomplete="off" maxlength="60">
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="submit-btn">Read the file</button>
+          <a class="btn-secondary" href="/import/csv-template">Download a template</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div><!-- /tab-csv -->
 
 {% endblock %}
 
@@ -169,6 +200,7 @@ document.querySelectorAll('.logorders-tab').forEach(function (tab) {
     tab.classList.add('active');
     document.getElementById('tab-paste').style.display = tab.dataset.target === 'tab-paste' ? '' : 'none';
     document.getElementById('tab-manual').style.display = tab.dataset.target === 'tab-manual' ? '' : 'none';
+    document.getElementById('tab-csv').style.display = tab.dataset.target === 'tab-csv' ? '' : 'none';
   });
 });
 
@@ -206,10 +238,6 @@ container.addEventListener('click', function (e) {
   }
 });
 
-document.getElementById('already-paid-toggle').addEventListener('click', function () {
-  this.classList.toggle('on');
-  document.getElementById('already-paid-checkbox').checked = this.classList.contains('on');
-});
 
 document.getElementById('clear-paste-btn').addEventListener('click', function () {
   document.querySelector('.paste-textarea').value = '';
@@ -231,4 +259,46 @@ document.getElementById('clear-manual-btn').addEventListener('click', function (
 {% if result %}
 document.querySelector('[data-target="tab-paste"]').click();
 {% endif %}
+if (location.hash === '#csv') document.querySelector('[data-target="tab-csv"]').click();
+if (location.hash === '#manual') document.querySelector('[data-target="tab-manual"]').click();
+
+/* "What if": what this order would do to its month, before it's saved */
+(function () {
+  var W = {{ what_if | json_script }};
+  var form = document.getElementById('add-row-btn').closest('form');
+  var out = document.getElementById('what-if');
+  var cur = '{{ currency() }}';
+  function money(v) { return cur + v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function num(v) { var n = parseFloat(String(v || '').replace(/[^0-9.]/g, '')); return isNaN(n) ? 0 : n; }
+  function update() {
+    var items = 0;
+    form.querySelectorAll('input[name="price"]').forEach(function (p) { items += num(p.value); });
+    if (!items) { out.hidden = true; return; }
+    var d = form.querySelector('input[name="release_date"]').value;
+    var key = d ? d.slice(0, 7) : W.this_month;
+    var m = W.months[key];
+    var shipBox = form.querySelector('input[name="shipping_cost"]');
+    var shop = (form.querySelector('input[name="source"]').value || '').trim();
+    var shipGiven = shipBox && shipBox.value.trim() !== '';
+    var ship = shipGiven ? num(shipBox.value) : (W.estimates[shop] != null ? W.estimates[shop] : W.default_estimate);
+    var add = items + ship;
+    var shipText = ship ? ' (incl. ' + (shipGiven ? '' : '~') + money(ship) + ' shipping)' : '';
+    if (!m) {
+      out.innerHTML = 'This order comes to <b>' + money(add) + '</b>' + shipText + '.';
+      out.hidden = false; return;
+    }
+    var after = m.total + add;
+    var html = 'Adds <b>' + money(add) + '</b>' + shipText + ' to ' + m.label + ': <b>' + money(m.total) + '</b> &rarr; <b>' + money(after) + '</b>';
+    var budget = key === W.this_month ? W.this_month_budget : W.budget;
+    if (budget) {
+      var left = budget - after;
+      html += left < 0 ? ', <span class="over">' + money(-left) + ' over</span> your ' + money(budget) + ' budget.'
+                       : ', <span class="under">' + money(left) + ' left</span> of your ' + money(budget) + ' budget.';
+    } else { html += '.'; }
+    out.innerHTML = html; out.hidden = false;
+  }
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+  document.getElementById('add-row-btn').addEventListener('click', function () { setTimeout(update, 0); });
+})();
 {% endblock %}

@@ -16,6 +16,7 @@
   body { margin: 0; min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: 6vh 16px 40px;
     background-color: var(--bg-1); background-image: var(--page-bg); background-attachment: fixed;
     color: var(--text); font-family: var(--font-body); }
+  main { display: contents; }
   .wz { width: min(640px, 100%); background: var(--card-bg); border: 1px solid var(--border); border-radius: 22px;
     box-shadow: 0 30px 80px rgba(0,0,0,0.16); overflow: hidden; }
   :root[data-theme="grey"] .wz, :root[data-theme="blue"] .wz, :root[data-theme="noir"] .wz { background: var(--surface); }
@@ -86,6 +87,7 @@
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
+<main>
 <form class="wz" method="post" action="/welcome" id="wz" data-start="{{ start_step }}">
   <div class="wz-head">
     <div class="bm">{{ kc_mark("login", 34, 26) }}<span>Ka-Ching!</span></div>
@@ -200,6 +202,7 @@
     <button type="submit" name="then" value="log" class="btn primary">Log my first order</button>
   </div>
 </form>
+</main>
 <script>
 (function () {
   var form = document.getElementById('wz');

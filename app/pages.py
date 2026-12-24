@@ -123,7 +123,7 @@ def render_trend_svg(chart_data, range_key, style="curve", label_font_size=12):
                       f'stroke="var(--border)" stroke-width="1"/>')
 
     # Total: area fill + gradient glowing line + dot per point
-    parts.append(f'<g class="trend-series trend-series-total">')
+    parts.append('<g class="trend-series trend-series-total">')
     parts.append(f'<path d="{total_area}" fill="url(#{grad_id})" stroke="none"/>')
     parts.append(f'<path d="{total_line}" fill="none" stroke="url(#{grad_id}-line)" '
                   f'stroke-width="3" stroke-linecap="round" stroke-linejoin="round" filter="url(#{glow_id})"/>')
@@ -133,7 +133,7 @@ def render_trend_svg(chart_data, range_key, style="curve", label_font_size=12):
     parts.append('</g>')
 
     # Comics alone: glowing line + dots, no area (kept clean when overlaid with the others)
-    parts.append(f'<g class="trend-series trend-series-comics">')
+    parts.append('<g class="trend-series trend-series-comics">')
     parts.append(f'<path d="{comics_line}" fill="none" stroke="var(--neon-green)" '
                   f'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.9" filter="url(#{glow_id})"/>')
     for px, py in comics_points:
@@ -141,7 +141,7 @@ def render_trend_svg(chart_data, range_key, style="curve", label_font_size=12):
     parts.append('</g>')
 
     # Shipping alone: same treatment, in pink to match its color elsewhere in the app
-    parts.append(f'<g class="trend-series trend-series-shipping">')
+    parts.append('<g class="trend-series trend-series-shipping">')
     parts.append(f'<path d="{shipping_line}" fill="none" stroke="var(--neon-pink)" '
                   f'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.9" filter="url(#{glow_id})"/>')
     for px, py in shipping_points:
@@ -332,6 +332,65 @@ def _strip_data(r):
     return (f' tabindex="0" role="img" aria-label="{html.escape(label)}" data-name="{html.escape(r["series"])}"'
             f' data-pct="{p}" data-first="{r["first_price"]:.2f}" data-latest="{r["latest_price"]:.2f}"'
             f' data-count="{r.get("issue_count", 0)}" data-cat="{html.escape(r.get("category_name") or "")}"')
+
+
+def _category_months_svg(all_items, category_rows):
+    """Spend by category over the last 12 months: one stacked bar per month,
+    one segment per category (item prices, as the rest of the card). Empty
+    when fewer than two categories have spend in that time, since then the
+    12-month trend already says the same thing."""
+    today_month = date.today().replace(day=1)
+    keys = [shift_month(today_month, -i).strftime("%Y-%m") for i in range(11, -1, -1)]
+    totals = {k: {} for k in keys}
+    known = {c["id"] for c in category_rows}
+    _c = db.get_db()
+    default_id = db.default_category_id(_c)
+    _c.close()
+    for it in all_items:
+        d = it.get("_d") or it.get("release_date") or it.get("placed_date")
+        if d and d[:7] in totals:
+            cid = it.get("category_id") if it.get("category_id") in known else default_id
+            totals[d[:7]][cid] = totals[d[:7]].get(cid, 0.0) + it["price"]
+    used = {}
+    for k in keys:
+        for cid, v in totals[k].items():
+            used[cid] = used.get(cid, 0.0) + v
+    cats = [c for c in category_rows if used.get(c["id"], 0) > 0]
+    if len(cats) < 2:
+        return ""
+    cats.sort(key=lambda c: -used[c["id"]])
+    cur_sym = _currency_ctx.get()
+    W, H, pl, pr, pt, pb = 760, 230, 8, 8, 24, 28
+    slot = (W - pl - pr) / len(keys)
+    bw = min(34, slot * 0.56)
+    peak = max((sum(totals[k].values()) for k in keys), default=0) or 1
+    scale = (H - pt - pb) / (peak * 1.1)
+    parts = [f'<svg class="catmonth-svg" viewBox="0 0 {W} {H}" style="width:100%; height:auto; overflow:visible;" role="img" aria-label="Spend by category for each of the last 12 months">']
+    for g in range(1, 4):
+        gy = pt + (H - pt - pb) * (1 - g / 3.4)
+        parts.append(f'<line x1="{pl}" x2="{W - pr}" y1="{gy:.1f}" y2="{gy:.1f}" stroke="var(--border)" stroke-dasharray="2 5"/>')
+    for i, k in enumerate(keys):
+        cx = pl + slot * i + slot / 2
+        y = H - pb
+        month = date.fromisoformat(k + "-01")
+        detail = [{"n": c["name"], "c": c["color"], "v": round(totals[k].get(c["id"], 0.0), 2)} for c in cats if totals[k].get(c["id"], 0.0) > 0]
+        total = round(sum(totals[k].values()), 2)
+        for c in reversed(cats):
+            v = totals[k].get(c["id"], 0.0)
+            if v <= 0:
+                continue
+            h = v * scale
+            y -= h
+            parts.append(f'<rect x="{cx - bw / 2:.1f}" y="{y:.1f}" width="{bw:.1f}" height="{max(h, 1):.1f}" fill="{c["color"]}" rx="2"/>')
+        is_cur = i == len(keys) - 1
+        if total:
+            parts.append(f'<text x="{cx:.1f}" y="{y - 7:.1f}" text-anchor="middle" font-size="11.5" font-weight="{650 if is_cur else 500}" fill="var(--text-muted)">{cur_sym}{total:,.0f}</text>')
+        parts.append(f'<text x="{cx:.1f}" y="{H - 8}" text-anchor="middle" font-size="12" font-weight="{650 if is_cur else 500}" fill="{"var(--text)" if is_cur else "var(--text-dim)"}">{month.strftime("%b")}</text>')
+        parts.append(f'<rect class="catmonth-hit" x="{cx - slot / 2:.1f}" y="{pt}" width="{slot:.1f}" height="{H - pt - pb}" fill="transparent" '
+                     f'data-label="{month.strftime("%B %Y")}" data-total="{total:.2f}" data-detail="{html.escape(json.dumps(detail))}"/>')
+    parts.append("</svg>")
+    legend = "".join(f'<span class="catmonth-key"><i style="background:{c["color"]}"></i>{html.escape(c["name"])}</span>' for c in cats)
+    return "".join(parts) + f'<div class="catmonth-legend">{legend}</div>'
 
 
 def render_creep_strip(rows):
@@ -889,6 +948,7 @@ def _build_insights_context(request: Request, category_ids=None):
 
     spend_by_category_all = _category_spend(cat_all)
     spend_by_category_year = _category_spend(cat_year)
+    category_months_svg = _category_months_svg(all_items, category_rows)
 
     months_with_data = len(month_stats) or 1
     total_all_comics = round(sum(i["price"] for i in all_items), 2)
@@ -1366,6 +1426,7 @@ def _build_insights_context(request: Request, category_ids=None):
         "total_all_comics": total_all_comics,
         "spend_by_category_all": spend_by_category_all,
         "spend_by_category_year": spend_by_category_year,
+        "category_months_svg": category_months_svg,
         "total_all_shipping": total_all_shipping,
         "next_month_forecast": next_month_forecast,
         "next_month_forecast_label": next_month_forecast_label,
@@ -1626,7 +1687,6 @@ def _build_dashboard_context(request: Request, month: str | None = None, chart_r
         "week_remaining": week_remaining,
         "hero_spent_total": hero_spent_total,
         "hero_remaining_total": hero_remaining_total,
-        "hero_spent_total": hero_spent_total,
         "hero_remaining_count": len(hero_items) - hero_spent_count,
         "hero_days_left": (hero_end - today).days,
         "backup_state": backup_state,
@@ -2333,6 +2393,9 @@ def remove_all_ghost_items():
         (DEFAULT_SOURCE,),
     )
     to_remove = cur.fetchall()
+    if to_remove:
+        stash_removed(cur, [r["id"] for r in to_remove])
+        set_flash(cur, f"Removed {len(to_remove)} item{'s' if len(to_remove) != 1 else ''} with no order number.", undo="/items/undo-remove")
     logger.info(
         "GHOST BULK REMOVE: deleting %d items: %s",
         len(to_remove), [(r["id"], r["name"], r["price"]) for r in to_remove],
@@ -2345,6 +2408,165 @@ def remove_all_ghost_items():
     conn.commit()
     conn.close()
     return RedirectResponse(url="/", status_code=303)
+
+
+def _spend_between(cur, start, end):
+    """Items plus shipping between two dates, or None if there's nothing."""
+    items = fetch_items_between(cur, start, end)
+    if not items:
+        return None
+    return round(sum(i["price"] for i in items) + compute_shipping_for_groups(cur, group_by_date(items))[0], 2)
+
+
+def _year_review(year):
+    """Everything the Year in review page shows for one calendar year.
+    Items are dated by release date, or order date when there isn't one,
+    and totals include shipping, the same as the Dashboard."""
+    conn = db.get_db()
+    cur = conn.cursor()
+    items = fetch_items_between(cur, date(year, 1, 1), date(year, 12, 31))
+    if not items:
+        conn.close()
+        return None
+    groups = group_by_date(items)
+    shipping = compute_shipping_for_groups(cur, groups)[0]
+    item_total = round(sum(i["price"] for i in items), 2)
+    total = round(item_total + shipping, 2)
+
+    # Month by month (items + shipping each month)
+    months = []
+    for m in range(1, 13):
+        m_items = [i for i in items if (i["release_date"] or i["placed_date"])[5:7] == f"{m:02d}"]
+        m_groups = group_by_date(m_items)
+        m_ship = compute_shipping_for_groups(cur, m_groups)[0] if m_groups else 0.0
+        months.append({"label": date(year, m, 1).strftime("%b"), "name": date(year, m, 1).strftime("%B"),
+                       "total": round(sum(i["price"] for i in m_items) + m_ship, 2), "count": len(m_items)})
+    active = [m for m in months if m["count"]]
+    busiest = max(active, key=lambda m: m["total"]) if active else None
+    # Quietest only counts months that are over (a month still to come
+    # with a few pre-orders in it isn't "quiet")
+    done = [m for i, m in enumerate(months) if m["count"] and (year < date.today().year or i + 1 < date.today().month)]
+    quietest = min(done, key=lambda m: m["total"]) if len(done) > 1 else None
+
+    # Last year, for comparison. If this year isn't over, both years are
+    # counted up to today's date, so pre-orders still to come don't make
+    # this year look bigger than it is.
+    today = date.today()
+    to_date_total = total
+    if year == today.year:
+        to_date_total = _spend_between(cur, date(year, 1, 1), today)
+        try:
+            prev_end = today.replace(year=year - 1)
+        except ValueError:  # 29 February
+            prev_end = today.replace(year=year - 1, day=28)
+    else:
+        prev_end = date(year - 1, 12, 31)
+    prev_total = _spend_between(cur, date(year - 1, 1, 1), prev_end)
+
+    cats = get_categories(cur)
+    by_cat = {}
+    default_id = db.default_category_id(conn)
+    cat_by_id = {c["id"]: c for c in cats}
+    for it in items:
+        cid = it.get("category_id") if it.get("category_id") in cat_by_id else default_id
+        by_cat[cid] = by_cat.get(cid, 0.0) + it["price"]
+    top_cats = sorted(({"name": cat_by_id[c]["name"], "color": cat_by_id[c]["color"], "total": round(v, 2)}
+                       for c, v in by_cat.items() if c in cat_by_id), key=lambda r: -r["total"])
+
+    by_shop = {}
+    for it in items:
+        shop = source_tab_group(it["source"] or "")
+        by_shop[shop] = by_shop.get(shop, 0.0) + it["price"]
+    top_shop = max(by_shop.items(), key=lambda kv: kv[1]) if by_shop else None
+
+    cat_kind = {c["id"]: c["kind"] for c in cats}
+    for it in items:
+        if it.get("category_id") not in cat_kind:
+            it["category_id"] = default_id
+    groups_tot = sorted(_group_totals(items, cat_kind), key=lambda g: -g["total"])
+    kinds_used = sorted({cat_kind.get(i["category_id"]) for i in items if cat_kind.get(i["category_id"])})
+    words = _group_words(kinds_used)
+
+    priciest = max(items, key=lambda i: i["price"])
+    by_day = {}
+    for it in items:
+        d = it["release_date"] or it["placed_date"]
+        by_day[d] = by_day.get(d, 0) + 1
+    big_day = max(by_day.items(), key=lambda kv: kv[1])
+    cancelled = cur.execute(
+        """SELECT COUNT(*), COALESCE(SUM(price), 0) FROM items WHERE status = 'cancelled'
+           AND COALESCE(release_date, placed_date) BETWEEN ? AND ?""",
+        (f"{year}-01-01", f"{year}-12-31")).fetchone()
+    conn.close()
+
+    peak = max((m["total"] for m in months), default=0) or 1
+    for m in months:
+        m["pct"] = round(m["total"] / peak * 100)
+    return {
+        "year": year,
+        "total": total, "item_total": item_total, "shipping": round(shipping, 2), "count": len(items),
+        "avg_item": round(item_total / len(items), 2),
+        "avg_month": round(total / max(1, len(active)), 2), "active_months": len(active),
+        "prev_total": prev_total,
+        "to_date_total": to_date_total,
+        "change_pct": round((to_date_total - prev_total) / prev_total * 100) if prev_total and to_date_total is not None else None,
+        "months": months, "busiest": busiest, "quietest": quietest,
+        "top_cats": top_cats[:5], "top_shop": {"name": top_shop[0], "total": round(top_shop[1], 2)} if top_shop else None,
+        "top_groups": groups_tot[:5], "words": words,
+        "priciest": priciest,
+        "big_day": {"date": big_day[0], "count": big_day[1]},
+        "cancelled": {"count": cancelled[0], "total": round(cancelled[1], 2)},
+    }
+
+
+@app.get("/insights/year")
+def year_in_review(request: Request, year: int | None = None):
+    conn = db.get_db()
+    years = [int(r[0]) for r in conn.execute(
+        """SELECT DISTINCT substr(COALESCE(release_date, placed_date), 1, 4) FROM items
+           WHERE status != 'cancelled' AND COALESCE(release_date, placed_date) IS NOT NULL ORDER BY 1 DESC"""
+    ).fetchall() if r[0] and r[0].isdigit()]
+    conn.close()
+    today = date.today()
+    if year is None:
+        # In January the year just gone is the one worth looking at
+        year = today.year - 1 if today.month == 1 and (today.year - 1) in years else today.year
+    if not 1900 <= year <= 2200:
+        year = today.year
+    review = _year_review(year)
+    return render("insights_year.html", {
+        "request": request, "review": review, "year": year, "years": years,
+        "is_current_year": year == today.year,
+    })
+
+
+@app.get("/quick-search")
+def quick_search(q: str = ""):
+    """Items for the Ctrl+K bar: up to 8 whose name or order number
+    matches, newest first."""
+    text = " ".join(q.split())[:80]
+    if len(text) < 2:
+        return JSONResponse([])
+    like = "%" + text.replace("\\", "").replace("%", "").replace("_", "") + "%"
+    conn = db.get_db()
+    rows = conn.execute(
+        """SELECT id, name, price, release_date, placed_date, source, status FROM items
+           WHERE (name LIKE ? OR order_number LIKE ?)
+           ORDER BY status = 'cancelled', COALESCE(release_date, placed_date) DESC LIMIT 8""",
+        (like, like),
+    ).fetchall()
+    conn.close()
+    sym = _currency_ctx.get()
+    out = []
+    for r in rows:
+        d = r["release_date"] or r["placed_date"]
+        bits = [f"{sym}{r['price']:,.2f}", r["source"] or ""]
+        if d:
+            bits.insert(1, _nice_when(d))
+        if r["status"] == "cancelled":
+            bits.append("cancelled")
+        out.append({"id": r["id"], "name": r["name"], "meta": " \u00b7 ".join(b for b in bits if b)})
+    return JSONResponse(out)
 
 
 @app.get("/insights")
@@ -2363,7 +2585,7 @@ def insights_shop_v2(request: Request):
 def insights_price_creep_v2(request: Request):
     ctx = _insights_category_ctx(request, numbered_only=True)
     ctx.update(_cover_price_creep(ctx))
-    # Manga and books are sold in volumes; anything else numbered in issues.
+    # Manga is sold in volumes; anything else numbered in issues.
     kinds = {c["kind"] for c in ctx["category_chips"] if c.get("on")}
     word = "volume" if kinds and kinds <= {"manga"} else "issue"
     ctx["creep_item"], ctx["creep_items"] = word, word + "s"
@@ -2548,4 +2770,24 @@ def export_search_csv(
 @app.get("/calendar")
 def calendar_v2(request: Request, month: str | None = None, source: str | None = None):
     ctx = _build_calendar_context(request, month, source)
+    groups = ctx["agenda_groups"]
+    ctx["tab_colors"] = {s: shop_color(s) for s in ctx["filter_tab_sources"]}
+    ctx["month_due"] = round(sum(g["subtotal"] + (g["shipping"] or 0) for g in groups), 2)
+    today = date.today()
+    if ctx["is_current_month"]:
+        ahead = [g for g in groups if g["date"] >= today.isoformat()]
+        nxt, ctx["next_day_label"] = (ahead[0] if ahead else None), "Next release day"
+    else:
+        nxt, ctx["next_day_label"] = (groups[0] if groups else None), "First release day"
+    if nxt:
+        d = date.fromisoformat(nxt["date"])
+        days = (d - today).days
+        ctx["next_day"] = {
+            "when": d.strftime("%a %-d %b"),
+            "count": sum(len(sg["entries"]) for sg in nxt["source_groups"]),
+            "total": round(nxt["subtotal"] + (nxt["shipping"] or 0), 2),
+            "away": "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days" if days > 1 else "",
+        }
+    else:
+        ctx["next_day"] = None
     return render("calendar.html", ctx)

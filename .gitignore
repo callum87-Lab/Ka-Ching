@@ -1,6 +1,7 @@
 # Local database - never commit real tracked data
-data/*.db
-data/*.db-journal
+# (this covers the database, its backups and the before-restore copies)
+data/*
+!data/.gitkeep
 
 # Python
 __pycache__/

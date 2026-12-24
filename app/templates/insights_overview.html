@@ -4,7 +4,6 @@
 {% block extra_style %}
   .tab-row { display: flex; gap: 8px; margin-bottom: 20px; }
   .ratio-card { grid-column: span 4; }
-  .recent-list-title { font-size: 12.5px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; padding-top: 12px; border-top: 1px solid var(--border); margin-bottom: 8px; margin-top:14px; }
   .recent-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; font-size: 13.5px; border-top: 1px solid var(--border); }
   .recent-row:first-of-type { border-top: none; }
   .recent-row .rd { color: var(--text-dim); width: 58px; flex: 0 0 auto; white-space: nowrap; }
@@ -47,6 +46,11 @@
   .coming-mini-row .cp { font-weight: 600; }
 
   .issue-card { grid-column: span 6; }
+  .catmonth-wrap { position: relative; margin-top: 6px; }
+  .catmonth-hit { cursor: pointer; }
+  .catmonth-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 13px; color: var(--text-muted); }
+  .catmonth-key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+  .catmonth-rows .trend-tooltip-row i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
   /* Chart grows to fill the card when it's stretched to match its row
      neighbour (Cumulative spend), instead of leaving a gap underneath. */
   .weekday-card { grid-column: span 6; display: flex; flex-direction: column; }
@@ -112,7 +116,7 @@
 
 <div class="page-head">
   <h1>Insights</h1>
-  <p>Patterns across everything you've tracked</p>
+  <p>Patterns across everything you've tracked &middot; <a href="/insights/year" style="color:var(--neon-blue);">Your year in review &rarr;</a></p>
 </div>
 
 {% if not has_data %}
@@ -297,10 +301,20 @@
       <div id="cat-spend-tabs" style="display:flex; gap:6px;">
         <button type="button" class="tab-pill active" data-cat-range="all" style="padding:5px 10px; font-size:12px; white-space:nowrap;">All time</button>
         <button type="button" class="tab-pill" data-cat-range="year" style="padding:5px 10px; font-size:12px; white-space:nowrap;">This year</button>
+        {% if category_months_svg %}<button type="button" class="tab-pill" data-cat-range="months" style="padding:5px 10px; font-size:12px; white-space:nowrap;">By month</button>{% endif %}
       </div>
     </div>
     <div data-cat-panel="all">{{ cat_spend_rows(spend_by_category_all) }}</div>
     <div data-cat-panel="year" style="display:none;">{{ cat_spend_rows(spend_by_category_year) }}</div>
+    {% if category_months_svg %}
+    <div data-cat-panel="months" style="display:none;">
+      <div class="catmonth-wrap" id="catmonth-wrap">
+        {{ category_months_svg|safe }}
+        <div class="trend-tooltip" id="catmonth-tip" style="display:none;"><div class="trend-tooltip-label"></div><div class="catmonth-rows"></div><div class="trend-tooltip-row trend-tooltip-total"><span>Total</span><span class="mono"></span></div></div>
+      </div>
+      <div class="card-note">The last 12 months, item prices before shipping.</div>
+    </div>
+    {% endif %}
   </div>
 </div>
 
@@ -668,6 +682,35 @@ document.querySelectorAll('.recent-list-tab').forEach(function (tab) {
       if (!checkbox.checked) now.push(shop);
       KC.pref.set('overview.patterns.shopsOff', now);
     });
+  });
+})();
+
+(function () {
+  // Spend by category, by month: the same hover box as the other charts
+  var wrap = document.getElementById('catmonth-wrap');
+  if (!wrap) return;
+  var tip = document.getElementById('catmonth-tip'), cur = '{{ currency() }}';
+  function money(v) { return cur + Number(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  function place(e) {
+    var box = wrap.getBoundingClientRect(), tw = tip.offsetWidth || 180;
+    tip.style.left = ((e.clientX + 14 + tw > window.innerWidth - 8) ? e.clientX - box.left - 14 - tw : e.clientX - box.left + 14) + 'px';
+    tip.style.top = (e.clientY - box.top - 10) + 'px';
+  }
+  wrap.querySelectorAll('.catmonth-hit').forEach(function (r) {
+    function show(e) {
+      var d = JSON.parse(r.dataset.detail || '[]');
+      tip.querySelector('.trend-tooltip-label').textContent = r.dataset.label;
+      tip.querySelector('.catmonth-rows').innerHTML = d.length ? d.map(function (x) {
+        return '<div class="trend-tooltip-row"><span><i style="background:' + x.c + '"></i>' + esc(x.n) + '</span><span class="mono">' + money(x.v) + '</span></div>';
+      }).join('') : '<div class="trend-tooltip-row"><span>Nothing this month</span></div>';
+      tip.querySelector('.trend-tooltip-total .mono').textContent = money(r.dataset.total);
+      tip.style.display = 'block'; place(e);
+    }
+    r.addEventListener('mouseenter', show);
+    r.addEventListener('click', show);
+    r.addEventListener('mousemove', place);
+    r.addEventListener('mouseleave', function () { tip.style.display = 'none'; });
   });
 })();
 {% endblock %}

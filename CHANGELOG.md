@@ -1,5 +1,54 @@
 # Changelog
 
+## v3.4.1 - spreadsheets, Undo and your year in review
+
+### New
+- **Import a spreadsheet** (Log orders): upload a CSV file you already keep.
+  Column names are matched loosely, every row goes through the usual review
+  screen first, and rows you already have are skipped. Ka-Ching!'s own CSV
+  export reads straight back in, and there's a template to download.
+- **Year in review** (Insights): your year's total against the year before,
+  month by month, with your biggest month, priciest item, favourite shop and
+  top series or sets. The Dashboard links to it in December and January.
+- **Undo after removing** one item, several, or every item with no order
+  number. It replaces the "are you sure?" boxes, and shows at the bottom of
+  the screen until you open another page.
+- **Ctrl+K** (Cmd+K on a Mac) jumps to any page or finds an item by name or
+  order number.
+- **What this order does to your budget:** Add by hand shows the month's
+  total and what's left of your budget before you save.
+- **Spend by category, by month** on Insights -> Overview.
+
+### Categories
+- **Rename, merge or recolour** a category in Settings -> Categories.
+  Renaming one to the name of another merges the two.
+- **Books** and **LEGO and bricks** are now types of their own. On upgrading,
+  categories that look like either are moved to it.
+
+### Changed
+- **Calendar:** a cleaner month grid, with the next release day, spend by
+  shop and the calendar links together in one side card.
+- **Edit item** can cancel or remove the item.
+- **Keyboard and screen readers:** the on/off switches and click-to-open
+  headings can be reached with Tab and worked with Enter or Space, and
+  controls that had no label now have one.
+- The import review screen fits a phone.
+
+### Fixed
+- **Cancel and Remove in the ⋮ menu** work in Chrome-based browsers again. The
+  menu closed before the browser could send the request, so nothing happened.
+- The import review screen can save long imports. Before, anything over about
+  75 rows failed with "Too many fields".
+- Two identical copies in one import are both kept.
+
+### Security and upkeep
+- Runs on **Python 3.15**, with updated dependencies.
+- Notification addresses must start with http:// or https://.
+- Category colours are checked when the app starts and after a restore.
+- FastAPI's telemetry hooks are switched off completely.
+- `.gitignore` now covers database backups and before-restore copies, so
+  they can't be committed by accident.
+
 ## v3.4.0 - fits what you collect
 
 Ka-Ching! started with comics, and plenty of it still assumed you collect

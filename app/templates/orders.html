@@ -76,7 +76,7 @@
   </form>
   <div class="row-name">{{ item.name }}</div>
   <div class="row-price mono">{{ currency() }}{{ "{:,.2f}".format(item.price) }}</div>
-  <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action">
+  <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action" aria-label="Select {{ item.name }}">
   <div class="row-menu-wrap">
     <button type="button" class="row-menu-btn" data-drawer-template="drawer-{{ item.id }}">&#8942;</button>
   </div>
@@ -87,7 +87,7 @@
       <input type="hidden" name="action" value="cancel">
       <button type="submit">Cancel</button>
     </form>
-    <form method="post" action="/items/{{ item.id }}/mark" onsubmit="return confirm('Remove this permanently? This cannot be undone.');">
+    <form method="post" action="/items/{{ item.id }}/mark">
       <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
       <input type="hidden" name="action" value="remove">
       <button type="submit" class="danger">Remove</button>
@@ -234,7 +234,7 @@
                 </form>
                 <div class="row-name">{{ item.name }}{% if item.is_awaiting_charge %}<span class="mono" style="font-size: 11.5px;color:var(--neon-pink);background:color-mix(in srgb, var(--neon-pink) 10%, transparent);padding:2px 7px;border-radius:999px;margin-left:8px;">awaiting charge</span>{% endif %}</div>
                 <div class="row-price mono">{{ currency() }}{{ "{:,.2f}".format(item.price) }}</div>
-                <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action">
+                <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action" aria-label="Select {{ item.name }}">
                 <div class="row-menu-wrap">
                   <button type="button" class="row-menu-btn" data-drawer-template="drawer-up-{{ item.id }}">&#8942;</button>
                 </div>
@@ -245,7 +245,7 @@
                     <input type="hidden" name="action" value="cancel">
                     <button type="submit">Cancel</button>
                   </form>
-                  <form method="post" action="/items/{{ item.id }}/mark" onsubmit="return confirm('Remove this permanently? This cannot be undone.');">
+                  <form method="post" action="/items/{{ item.id }}/mark">
                     <input type="hidden" name="next" value="/orders">
                     <input type="hidden" name="action" value="remove">
                     <button type="submit" class="danger">Remove</button>

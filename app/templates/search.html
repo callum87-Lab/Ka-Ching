@@ -21,7 +21,6 @@
   .field-input:focus { outline: none; border-color: var(--neon-blue); }
   .search-submit-btn { width: 100%; padding: 10px; border-radius: var(--radius-sm); background: var(--neon-blue); color: var(--on-accent); border: none; font-weight: 700; font-size: 12.5px; cursor: pointer; }
 
-  .preset-row { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--border); }
   .preset-pill { padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-muted); background: var(--surface-raised); border: 1px solid var(--border); cursor: pointer; }
   .preset-pill.clear { color: var(--neon-pink); border-color: color-mix(in srgb, var(--neon-pink) 30%, transparent); }
 
@@ -40,8 +39,8 @@
   .search-result-row:first-of-type { border-top: none; }
   .search-result-row.is-cancelled .row-name { color: var(--text-dim); }
   .cancelled-tag { font-size: 10px; color: var(--neon-pink); background: color-mix(in srgb, var(--neon-pink) 10%, transparent); padding: 2px 7px; border-radius: 999px; margin-right: 8px; font-weight: 600; }
-  .result-meta { grid-column: 2 / 6; font-size: 11px; color: var(--text-dim); padding: 0 0 10px 0; }
-  .result-meta a { color: var(--neon-blue); }
+  .result-meta { grid-column: 2 / 6; font-size: 12px; color: var(--text-dim); padding: 0 0 10px 0; }
+  .result-meta a { color: var(--neon-blue); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: color-mix(in srgb, var(--neon-blue) 45%, transparent); }
   .result-note { font-size: 11px; color: var(--text-muted); font-style: italic; margin-top: 2px; }
 
   .paid-check { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border-strong); background: transparent; display: flex; align-items: center; justify-content: center; color: transparent; flex: 0 0 auto; }
@@ -137,7 +136,7 @@
         <label class="field-label"><span>Min price</span><input class="field-input" type="number" step="0.01" min="0" name="min_price" value="{{ min_price }}" placeholder="0.00"></label>
         <label class="field-label"><span>Max price</span><input class="field-input" type="number" step="0.01" min="0" name="max_price" value="{{ max_price }}" placeholder="0.00"></label>
       </div>
-      <div style="display:flex; gap:10px; align-items:center;">
+      <div class="form-actions">
         <button type="submit" class="search-submit-btn" style="width:auto; padding:10px 28px;">Search</button>
         <button type="button" class="preset-pill" id="search-clear-btn">Clear</button>
       </div>
@@ -186,7 +185,7 @@
         <div class="row-name">{{ item.name }}</div>
         <div class="row-tracking">{% if item.tracking_number %}&#128230; {{ item.tracking_number }}{% endif %}</div>
         <div class="row-price mono">{{ currency() }}{{ "{:,.2f}".format(item.price) }}</div>
-        <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action">
+        <input type="checkbox" name="item_ids" value="{{ item.id }}" form="bulk-form" class="row-check bulk-select" title="Select for bulk action" aria-label="Select {{ item.name }}">
         <div class="row-menu-wrap">
           <button type="button" class="row-menu-btn" data-drawer-template="drawer-{{ item.id }}">&#8942;</button>
         </div>
@@ -197,7 +196,7 @@
             <input type="hidden" name="action" value="cancel">
             <button type="submit">Cancel</button>
           </form>
-          <form method="post" action="/items/{{ item.id }}/mark" onsubmit="return confirm('Remove this permanently? This cannot be undone.');">
+          <form method="post" action="/items/{{ item.id }}/mark">
             <input type="hidden" name="next" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
             <input type="hidden" name="action" value="remove">
             <button type="submit" class="danger">Remove</button>

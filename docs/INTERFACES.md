@@ -20,14 +20,14 @@ HTML pages, used by people through a browser.
 | `/calendar` | Calendar and releases list |
 | `/search` | Search |
 | `/items/new`, `/items/{id}/edit` | Log orders (paste or manual), edit an item |
-| `/insights`, `/insights/spend-by-shop`, `/insights/price-creep`, `/insights/top-titles` | Insights |
+| `/insights`, `/insights/spend-by-shop`, `/insights/price-creep`, `/insights/top-titles`, `/insights/year` | Insights |
 | `/alerts` | Alerts and notification setup |
 | `/settings` | Settings |
 | `/login`, `/logout` | Optional sign-in |
 | `/classic/...`, `/v2/...` | Old addresses - permanent redirects to the current pages |
 
 **Form actions** (HTTP POST, sent by those pages): marking items paid,
-bulk actions and delays (`/items/...`), paste-import preview and confirm
+bulk actions, delays and undoing a removal (`/items/...`), paste-import preview and confirm
 (`/import`, `/import/confirm`), dismissing duplicates and ghost items, and
 everything saved in Settings (`/settings/...`: budget, categories, shops,
 layout, security, notifications, backups and restores, factory reset).
@@ -46,6 +46,8 @@ These accept standard form or JSON bodies and redirect back to the page.
 | `/settings/export-notifications.json` | out | Notification settings as JSON |
 | `/settings/import-notifications` | in | Notification settings JSON |
 | `/import` | in | Pasted text of a shop's order page |
+| `/import/csv` | in | A spreadsheet of items as CSV (up to 2 MB and 5,000 rows) |
+| `/import/csv-template` | out | An example CSV to fill in |
 
 ## 3. Calendar feed
 
@@ -60,6 +62,7 @@ subscription link carries a private key (`?key=...`) instead of needing a sessio
 
 | Path | Method | Purpose | Authentication |
 | --- | --- | --- | --- |
+| `/quick-search?q=` | GET | Up to 8 matching items, for the Ctrl+K bar | Session, if login is on |
 | `/api/summary` | GET | Small summary (this week, this month) for scripts and digests | Session, if login is on |
 | `/api/sync` | POST | Two-way sync for the Android app | Sync key header. Disabled unless `KACHING_PHONE_SYNC=1` and sync is switched on in Settings |
 | `/debug/shipping-groups` | GET | Shipping diagnostic | Only exists if `DEBUG_TOOLS_ENABLED=true`, and needs the sync key |

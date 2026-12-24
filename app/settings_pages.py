@@ -375,6 +375,52 @@ def set_category_kind(category_id: int, kind: str = Form(...), next: str = Form(
     return RedirectResponse(url=next, status_code=303)
 
 
+@app.post("/settings/categories/{category_id}/rename")
+def rename_category(category_id: int, name: str = Form(""), next: str = Form("/settings")):
+    """Renames a category. Renaming it to the name of another category
+    folds the two together: its items move across and it's removed, the
+    same way renaming a shop works."""
+    next = safe_redirect(next, '/settings')
+    new_name = " ".join(name.split())[:60]
+    conn = db.get_db()
+    cur = conn.cursor()
+    row = cur.execute("SELECT id, name FROM categories WHERE id = ?", (category_id,)).fetchone()
+    if not row or not new_name or new_name == row["name"]:
+        conn.close()
+        return RedirectResponse(url=next, status_code=303)
+    other = cur.execute("SELECT id, name FROM categories WHERE lower(name) = lower(?) AND id != ?",
+                        (new_name, category_id)).fetchone()
+    if other:
+        moved = cur.execute("UPDATE items SET category_id = ?, updated_at = ? WHERE category_id = ?",
+                            (other["id"], db.utc_now(), category_id)).rowcount
+        if db.default_category_id(conn) == category_id:
+            notifications.set_setting(cur, "default_category_id", str(other["id"]))
+        limits = _category_limits(cur)
+        if category_id in limits:
+            limits.pop(category_id)
+            notifications.set_setting(cur, "category_limits", json.dumps({str(k): v for k, v in limits.items()}))
+        cur.execute("DELETE FROM categories WHERE id = ?", (category_id,))
+        set_flash(cur, f"Merged {row['name']} into {other['name']}" + (f" ({moved} item{'s' if moved != 1 else ''} moved)." if moved else "."))
+        logger.info("CATEGORY MERGE: %s -> %s (%s items)", row["name"], other["name"], moved)
+    else:
+        cur.execute("UPDATE categories SET name = ? WHERE id = ?", (new_name, category_id))
+        logger.info("CATEGORY RENAME: %s -> %s", row["name"], new_name)
+    conn.commit()
+    conn.close()
+    return RedirectResponse(url=next, status_code=303)
+
+
+@app.post("/settings/categories/{category_id}/color")
+def recolor_category(category_id: int, color: str = Form(""), next: str = Form("/settings")):
+    next = safe_redirect(next, '/settings')
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", color or ""):
+        conn = db.get_db()
+        conn.execute("UPDATE categories SET color = ? WHERE id = ?", (color.lower(), category_id))
+        conn.commit()
+        conn.close()
+    return RedirectResponse(url=next, status_code=303)
+
+
 @app.post("/settings/categories/{category_id}/remove")
 def remove_category(category_id: int, next: str = Form("/settings")):
     """Only removes a category nothing uses - items are never left without
@@ -540,6 +586,8 @@ def factory_reset(confirm: str = Form(...)):
     cur.execute("DELETE FROM orders")
     cur.execute("DELETE FROM dismissed_duplicates")
     cur.execute("DELETE FROM shipment_postage")
+    # Nothing left to undo: the copy kept for Undo goes too.
+    notifications.set_setting(cur, "_undo_remove", "")
     conn.commit()
     conn.close()
     logger.warning("FACTORY RESET: all tracked items and order data wiped, settings kept")

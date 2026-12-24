@@ -23,6 +23,20 @@
   .preview-keep-toggle::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:#fff; transition: left 0.15s ease; }
   .preview-keep-toggle.on::after { left: 14px; }
   .preview-row.removed { opacity: 0.4; }
+  /* Phones: each row becomes a small card - name across the top, then
+     category / series, price / date and the shop in pairs */
+  @media (max-width: 760px) {
+    .preview-row, .preview-row.generic { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr); row-gap: 8px; padding: 12px 0; }
+    .preview-row > [data-item-name] { grid-column: 2 / -1; }
+    .preview-row > .category-input { grid-column: 2; }
+    .preview-row > .series-input { grid-column: 3; }
+    .preview-row > input[name^="price_"] { grid-column: 2; }
+    .preview-row > input[name^="release_date_"] { grid-column: 3; }
+    .preview-row > input[name^="source_"] { grid-column: 2 / -1; }
+    .preview-row > .preview-keep-toggle { grid-column: 1; grid-row: 1; }
+    .preview-row > span:empty:not(.preview-keep-toggle), .preview-row > .row-remove-btn { grid-column: 1; grid-row: 2; }
+    .preview-row-note { grid-column: 2 / -1; }
+  }
   .preview-row input { margin: 0; }
 
   .row-remove-btn { width: 30px; height: 30px; border-radius: var(--radius-xs); background: var(--surface-raised); border: 1px solid var(--border); color: var(--text-dim); cursor: pointer; font-size: 16px; }
@@ -100,6 +114,11 @@
     {% if preview.skipped_no_order %}
     <span class="muted">&middot; {{ preview.skipped_no_order }} item(s) skipped. Couldn't tell which order they belonged to</span>
     {% endif %}
+    {% elif preview.parser == 'csv' %}
+    <span class="preview-meta-tag">From a spreadsheet: {{ preview.rows|length }} row{{ "s" if preview.rows|length != 1 else "" }}</span>
+    {% if preview.csv_skipped %}<span class="muted">&middot; {{ preview.csv_skipped }} row{{ "s" if preview.csv_skipped != 1 else "" }} without a name or price left out</span>{% endif %}
+    {% if preview.csv_truncated %}<span class="muted">&middot; only the first 5,000 rows are shown; import the rest as a second file</span>{% endif %}
+    <p class="warn-hint" style="max-width:none; margin:10px 0 0;">Check the rows below, change anything that's wrong, and untick any you don't want. Rows already in Ka-Ching! are skipped when you confirm.</p>
     {% elif preview.multi_order %}
     <span class="preview-meta-tag">Detected: {{ preview.order_count }} separate eBay orders</span>
     <span class="muted">&middot; each row below is tagged with its own shop. Check they look right</span>
@@ -145,8 +164,8 @@
           <input type="checkbox" name="keep_{{ loop.index0 }}" checked style="display:none;">
           <input type="text" name="name_{{ loop.index0 }}" value="{{ item.name }}" class="field-input" data-item-name>
           <input type="text" name="category_id_{{ loop.index0 }}" class="field-input category-input" aria-label="Category"
-                 value="{{ import_cat_name }}" placeholder="Pick or type a category" autocomplete="off" maxlength="60">
-          <input type="text" name="series_{{ loop.index0 }}" class="field-input series-input" autocomplete="off" maxlength="120">
+                 value="{{ item.category or import_cat_name }}" placeholder="Pick or type a category" autocomplete="off" maxlength="60">
+          <input type="text" name="series_{{ loop.index0 }}" value="{{ item.series or '' }}" class="field-input series-input" autocomplete="off" maxlength="120">
           <input type="number" step="0.01" min="0" name="price_{{ loop.index0 }}" value="{{ item.price }}" class="field-input">
           <input type="date" name="release_date_{{ loop.index0 }}" value="{{ item.release_date or '' }}" class="field-input">
           {% if preview.parser != 'forbidden_planet' %}

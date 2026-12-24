@@ -1,5 +1,6 @@
 import json
 import logging
+import urllib.parse
 import urllib.request
 from datetime import date, timedelta
 
@@ -98,24 +99,32 @@ def save_settings(form_values: dict):
 # so a failed test notification can actually tell the person what went wrong
 # instead of silently doing nothing.
 
+def _post(url: str, data: bytes, headers: dict):
+    """POST to a notification service. Only http(s) addresses are allowed,
+    so a mistyped or odd setting (file:, ftp:...) can never be opened."""
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+        raise ValueError("The address must start with http:// or https://")
+    req = urllib.request.Request(url, data=data, method="POST")
+    req.add_header("User-Agent", "Ka-Ching!")
+    for k, v in headers.items():
+        req.add_header(k, v)
+    urllib.request.urlopen(req, timeout=10)  # nosec B310 - scheme checked above
+
+
 def send_ntfy(url: str, topic: str, title: str, message: str):
     if not url or not topic:
         raise ValueError("ntfy needs both a server URL and a topic")
-    full_url = f"{url.rstrip('/')}/{topic}"
-    req = urllib.request.Request(full_url, data=message.encode("utf-8"), method="POST")
-    req.add_header("Title", title)
-    req.add_header("Tags", "books")
-    urllib.request.urlopen(req, timeout=10)
+    full_url = f"{url.rstrip('/')}/{urllib.parse.quote(topic.strip(), safe='')}"
+    _post(full_url, message.encode("utf-8"), {"Title": title, "Tags": "books"})
 
 
 def send_gotify(url: str, token: str, title: str, message: str):
     if not url or not token:
         raise ValueError("Gotify needs both a server URL and an app token")
-    full_url = f"{url.rstrip('/')}/message?token={token}"
+    # The token goes in a header rather than the address, so it never ends
+    # up in a proxy's or server's access log.
     payload = json.dumps({"title": title, "message": message, "priority": 5}).encode("utf-8")
-    req = urllib.request.Request(full_url, data=payload, method="POST")
-    req.add_header("Content-Type", "application/json")
-    urllib.request.urlopen(req, timeout=10)
+    _post(f"{url.rstrip('/')}/message", payload, {"Content-Type": "application/json", "X-Gotify-Key": token})
 
 
 def send_telegram(bot_token: str, chat_id: str, title: str, message: str):
@@ -124,9 +133,7 @@ def send_telegram(bot_token: str, chat_id: str, title: str, message: str):
     full_url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     text = f"{title}\n{message}" if message else title
     payload = json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8")
-    req = urllib.request.Request(full_url, data=payload, method="POST")
-    req.add_header("Content-Type", "application/json")
-    urllib.request.urlopen(req, timeout=10)
+    _post(full_url, payload, {"Content-Type": "application/json"})
 
 
 def send_webhook(url: str, template: str, title: str, message: str):
@@ -144,10 +151,7 @@ def send_webhook(url: str, template: str, title: str, message: str):
     ).replace("{message}", message_escaped)
     json.loads(body)  # fail loudly here if the template produces invalid JSON,
     # rather than silently posting something broken to someone's endpoint
-    payload = body.encode("utf-8")
-    req = urllib.request.Request(url, data=payload, method="POST")
-    req.add_header("Content-Type", "application/json")
-    urllib.request.urlopen(req, timeout=10)
+    _post(url, body.encode("utf-8"), {"Content-Type": "application/json"})
 
 
 def send_via_configured_provider(cur, title: str, message: str):
