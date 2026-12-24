@@ -4,12 +4,21 @@
 version: 2
 updates:
   - package-ecosystem: pip
-    directories: ["/", "/requirements"]
+    directory: "/requirements"
     schedule:
       interval: weekly
     groups:
       python-packages:
         patterns: ["*"]
+  # The packages used to be listed in the top folder. This keeps GitHub's
+  # record of that folder separate, so it can't hold on to old versions of
+  # what's in requirements/ and raise alerts that are already fixed.
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    exclude-paths:
+      - "requirements/**"
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
